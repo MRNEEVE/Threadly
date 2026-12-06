@@ -1,0 +1,40 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+*.local
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Environment and Data
+.env
+.env.*
+!.env.example
+data/
+server/data/
+
+# Python / ML Microservice
+ml/venv/
+venv/
+__pycache__/
+*.py[cod]
+ml/db_config.json
+ml/models/saved/*.pkl
+ml/models/saved/*_metadata.json
