@@ -7,6 +7,11 @@ import Notification from '../models/Notification.js';
 import HeldSale from '../models/HeldSale.js';
 import Return from '../models/Return.js';
 import { generateStructuredResponse } from '../services/geminiService.js';
+import {
+  ML_REQUEST_TIMEOUT_MS,
+  getMlBaseUrl,
+  buildMlPayload,
+} from '../utils/mlConfig.js';
 
 // =========================================================================
 // 1. POS CHECKOUT WITH ATOMIC STOCK DEDUCTION & BACKEND PRICE VALIDATION
@@ -1203,23 +1208,23 @@ export const posMLDemandInsight = async (req, res) => {
     // Call ML Microservice or compute moving average demand
     let predictedWeeklyUnits = 8;
     let mlSource = 'node-fallback';
-    const mlUrl = (process.env.ML_SERVICE_URL || 'http://127.0.0.1:8000').replace(/\/+$/, '');
-    const mlPayload = {
-      userId: userId.toString(),
-      horizon: 7,
-      category: product.category || 'all',
-      sensitivity: 'balanced',
-      ...(process.env.NODE_ENV !== 'production' && process.env.MONGO_URI
-        ? { mongoUri: process.env.MONGO_URI }
-        : {}),
-    };
+    const mlUrl = getMlBaseUrl();
+    const mlPayload = buildMlPayload(
+      {
+        userId: userId.toString(),
+        horizon: 7,
+        category: product.category || 'all',
+        sensitivity: 'balanced',
+      },
+      mlUrl
+    );
 
     try {
       const mlResponse = await fetch(`${mlUrl}/predict`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(mlPayload),
-        signal: AbortSignal.timeout(20000),
+        signal: AbortSignal.timeout(ML_REQUEST_TIMEOUT_MS),
       });
 
       if (mlResponse.ok) {

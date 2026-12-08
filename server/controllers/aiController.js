@@ -8,19 +8,11 @@ import {
   explainForecast,
   generateInsights,
 } from '../services/geminiService.js';
-
-const ML_REQUEST_TIMEOUT_MS = 20000;
-
-function getMlBaseUrl() {
-  return (process.env.ML_SERVICE_URL || 'http://127.0.0.1:8000').replace(/\/+$/, '');
-}
-
-function buildMlPayload(payload) {
-  if (process.env.NODE_ENV !== 'production' && process.env.MONGO_URI) {
-    return { ...payload, mongoUri: process.env.MONGO_URI };
-  }
-  return payload;
-}
+import {
+  ML_REQUEST_TIMEOUT_MS,
+  getMlBaseUrl,
+  buildMlPayload,
+} from '../utils/mlConfig.js';
 
 // ────────────────────────────────────────────────────────
 // Helper: Build business context from MongoDB data
