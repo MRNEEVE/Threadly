@@ -89,6 +89,8 @@ export default function Predictions() {
   const [categoryData, setCategoryData] = useState<CategoryTrend[]>([]);
   const [stockoutRisks, setStockoutRisks] = useState<StockoutRisk[]>([]);
   const [modelMeta, setModelMeta] = useState<ModelMeta | null>(null);
+  const [mlSource, setMlSource] = useState<'python-ml' | 'node-fallback' | 'no-data' | null>(null);
+  const [mlFallbackReason, setMlFallbackReason] = useState<string | null>(null);
   const [availableCategories, setAvailableCategories] = useState<string[]>(['all']);
 
   // Modals & Feedback
@@ -96,6 +98,7 @@ export default function Predictions() {
   const [isTrainingModalOpen, setIsTrainingModalOpen] = useState<boolean>(false);
   const [trainingPhase, setTrainingPhase] = useState<number>(0);
   const [isTrainingInProgress, setIsTrainingInProgress] = useState<boolean>(false);
+  const [trainingError, setTrainingError] = useState<string | null>(null);
   
   // Quick restock modal
   const [restockItem, setRestockItem] = useState<StockoutRisk | null>(null);
@@ -155,6 +158,8 @@ export default function Predictions() {
         setCategoryData(data.categoryData || []);
         setStockoutRisks(data.stockoutRisks || []);
         setModelMeta(data.modelMeta || null);
+        setMlSource(data.mlSource || null);
+        setMlFallbackReason(data.mlFallbackReason || null);
         if (data.categoriesList && Array.isArray(data.categoriesList)) {
           setAvailableCategories(data.categoriesList);
         }
@@ -229,35 +234,45 @@ export default function Predictions() {
   const handleUpdateModel = async () => {
     setIsTrainingModalOpen(true);
     setIsTrainingInProgress(true);
+    setTrainingError(null);
     setTrainingPhase(1);
 
-    // Simulated progress steps with realistic neural training feedback
-    setTimeout(() => setTrainingPhase(2), 700);
-    setTimeout(() => setTrainingPhase(3), 1500);
-    setTimeout(() => setTrainingPhase(4), 2300);
+    const t2 = setTimeout(() => setTrainingPhase((p) => (p > 0 ? 2 : p)), 600);
+    const t3 = setTimeout(() => setTrainingPhase((p) => (p > 0 ? 3 : p)), 1200);
+    const t4 = setTimeout(() => setTrainingPhase((p) => (p > 0 ? 4 : p)), 1800);
 
     try {
       const res = await authFetch('/api/ai/predictions/update-model', {
         method: 'POST',
       });
+      const data = await res.json();
 
-      setTimeout(async () => {
-        if (res.ok) {
-          const data = await res.json();
+      clearTimeout(t2);
+      clearTimeout(t3);
+      clearTimeout(t4);
+
+      if (res.ok && data.success) {
+        if (data.modelMeta) {
           setModelMeta(data.modelMeta);
-          setTrainingPhase(5); // Complete
-          setIsTrainingInProgress(false);
-          // Refetch predictions to get fine-tuned outputs
-          await fetchPredictions();
-          showToastNotification('success', 'AI Model updated and fine-tuned with latest transaction data!');
-        } else {
-          setIsTrainingInProgress(false);
-          showToastNotification('error', 'Model update encountered a server issue');
         }
-      }, 3000);
+        setTrainingPhase(5);
+        setIsTrainingInProgress(false);
+        await fetchPredictions();
+        showToastNotification('success', data.message || 'Python scikit-learn model updated and fine-tuned!');
+      } else {
+        const errMsg = data.message || 'Model training failed on Python ML service.';
+        setIsTrainingInProgress(false);
+        setTrainingError(errMsg);
+        showToastNotification('error', errMsg);
+      }
     } catch {
+      clearTimeout(t2);
+      clearTimeout(t3);
+      clearTimeout(t4);
+      const errMsg = 'Failed to reach Python ML training service.';
       setIsTrainingInProgress(false);
-      showToastNotification('error', 'Failed to reach training cluster');
+      setTrainingError(errMsg);
+      showToastNotification('error', errMsg);
     }
   };
 
@@ -341,9 +356,15 @@ export default function Predictions() {
             <div>
               <h1 className="text-2xl font-bold text-gray-900 tracking-tight flex items-center gap-2">
                 AI Predictions & Forecasting
-                <span className="text-xs bg-emerald-100 text-emerald-800 font-semibold px-2 py-0.5 rounded-full border border-emerald-200">
-                  Live ML Engine
-                </span>
+                {mlSource === 'node-fallback' ? (
+                  <span className="text-xs bg-amber-100 text-amber-800 font-semibold px-2 py-0.5 rounded-full border border-amber-200">
+                    Node Fallback Mode
+                  </span>
+                ) : (
+                  <span className="text-xs bg-emerald-100 text-emerald-800 font-semibold px-2 py-0.5 rounded-full border border-emerald-200">
+                    {mlSource === 'python-ml' ? 'Python ML Engine' : 'Live ML Engine'}
+                  </span>
+                )}
               </h1>
               <p className="text-gray-500 text-sm mt-0.5">
                 Multi-horizon neural forecasts, demand elasticity & stockout risk prevention.
@@ -473,6 +494,21 @@ export default function Predictions() {
           </div>
         </div>
       </div>
+
+      {/* Fallback Warning Banner when Python ML Service is Unavailable */}
+      {mlSource === 'node-fallback' && (
+        <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 flex items-start gap-3 text-xs text-amber-900">
+          <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+          <div>
+            <p className="font-semibold">
+              Python scikit-learn ML service is currently unavailable ({mlFallbackReason || 'fallback active'}).
+            </p>
+            <p className="text-amber-800 mt-0.5">
+              Showing Node.js heuristic fallback estimates rather than trained Python ML predictions.
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Top Stats Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
@@ -805,8 +841,11 @@ export default function Predictions() {
                 <span>Forecasting Engine Architecture</span>
               </div>
               <p className="text-xs text-gray-500 leading-relaxed">
-                Ensemble of Holt-Winters Triple Exponential Smoothing and weighted ARIMA neural
-                regressors with Pakistani retail clothing seasonality weights (Eid, Winter, Wedding Season).
+                {mlSource === 'node-fallback'
+                  ? 'Node.js heuristic fallback calculations (Linear Trend + Seasonal Adjustment). Connect the Python ML service for trained scikit-learn regression forecasts.'
+                  : (modelMeta?.algorithm
+                      ? `Active model: ${modelMeta.algorithm}. Evaluated chronologically across historical sales velocity and seasonality.`
+                      : 'Trained scikit-learn regression models (Ridge, Random Forest, Gradient Boosting) evaluated chronologically against a 7-day moving average baseline.')}
               </p>
               <div className="grid grid-cols-2 gap-2 pt-2 border-t border-gray-200/60 text-xs">
                 <div>
@@ -963,53 +1002,73 @@ export default function Predictions() {
                 )}
               </div>
 
-              {/* Progress Steps */}
-              <div className="space-y-3 pt-2">
-                {[
-                  { step: 1, label: 'Ingesting historical sales velocity & items' },
-                  { step: 2, label: 'Decomposing seasonality and Pakistani retail cycles' },
-                  { step: 3, label: 'Fitting Holt-Winters & Multi-horizon Neural Regressors' },
-                  { step: 4, label: 'Optimizing loss function & calculating confidence intervals' },
-                  { step: 5, label: 'Model converged & updated with 94.6% accuracy!' },
-                ].map((s) => (
-                  <div
-                    key={s.step}
-                    className={clsx(
-                      "flex items-center gap-3 p-2.5 rounded-xl text-xs transition-all",
-                      trainingPhase > s.step
-                        ? "bg-emerald-50 text-emerald-900 font-medium"
-                        : trainingPhase === s.step
-                        ? "bg-brand-50 text-brand-900 font-semibold border border-brand-200"
-                        : "text-gray-400"
-                    )}
-                  >
-                    <div className="shrink-0">
-                      {trainingPhase > s.step ? (
-                        <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                      ) : trainingPhase === s.step ? (
-                        <RefreshCw className="w-4 h-4 animate-spin text-brand-800" />
-                      ) : (
-                        <div className="w-4 h-4 rounded-full border border-gray-300 flex items-center justify-center text-[10px]">
-                          {s.step}
-                        </div>
-                      )}
-                    </div>
-                    <span>{s.label}</span>
+              {/* Training Error or Progress Steps */}
+              {trainingError ? (
+                <div className="p-4 bg-red-50 border border-red-200 rounded-xl text-xs text-red-800 space-y-2">
+                  <div className="flex items-center gap-2 font-bold text-red-900">
+                    <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+                    <span>Model Training Did Not Complete</span>
                   </div>
-                ))}
-              </div>
+                  <p className="leading-relaxed">{trainingError}</p>
+                </div>
+              ) : (
+                <>
+                  <div className="space-y-3 pt-2">
+                    {[
+                      { step: 1, label: 'Ingesting historical sales velocity & items' },
+                      { step: 2, label: 'Engineering lag & rolling features' },
+                      { step: 3, label: 'Training Ridge, Random Forest & Gradient Boosting' },
+                      { step: 4, label: 'Evaluating MAE / RMSE on chronological test split' },
+                      { step: 5, label: 'Python scikit-learn model trained & saved!' },
+                    ].map((s) => (
+                      <div
+                        key={s.step}
+                        className={clsx(
+                          "flex items-center gap-3 p-2.5 rounded-xl text-xs transition-all",
+                          trainingPhase > s.step
+                            ? "bg-emerald-50 text-emerald-900 font-medium"
+                            : trainingPhase === s.step
+                            ? "bg-brand-50 text-brand-900 font-semibold border border-brand-200"
+                            : "text-gray-400"
+                        )}
+                      >
+                        <div className="shrink-0">
+                          {trainingPhase > s.step ? (
+                            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                          ) : trainingPhase === s.step ? (
+                            <RefreshCw className="w-4 h-4 animate-spin text-brand-800" />
+                          ) : (
+                            <div className="w-4 h-4 rounded-full border border-gray-300 flex items-center justify-center text-[10px]">
+                              {s.step}
+                            </div>
+                          )}
+                        </div>
+                        <span>{s.label}</span>
+                      </div>
+                    ))}
+                  </div>
 
-              {/* Progress bar */}
-              <div className="w-full bg-gray-100 rounded-full h-2 overflow-hidden">
-                <div
-                  className="bg-brand-800 h-full transition-all duration-500 rounded-full"
-                  style={{ width: `${Math.min(100, trainingPhase * 20)}%` }}
-                />
-              </div>
+                  {/* Progress bar */}
+                  <div className="w-full bg-gray-100 rounded-full h-2 overflow-hidden">
+                    <div
+                      className="bg-brand-800 h-full transition-all duration-500 rounded-full"
+                      style={{ width: `${Math.min(100, trainingPhase * 20)}%` }}
+                    />
+                  </div>
+                </>
+              )}
 
               {/* Footer */}
               <div className="pt-2 flex justify-end">
-                {trainingPhase === 5 ? (
+                {trainingError ? (
+                  <Button
+                    variant="outline"
+                    className="w-full text-gray-700"
+                    onClick={() => setIsTrainingModalOpen(false)}
+                  >
+                    Close
+                  </Button>
+                ) : trainingPhase === 5 ? (
                   <Button
                     variant="primary"
                     className="w-full bg-brand-900 text-white"
@@ -1019,7 +1078,7 @@ export default function Predictions() {
                   </Button>
                 ) : (
                   <p className="text-[11px] text-gray-400 text-center w-full">
-                    Training neural weights across local database...
+                    Training scikit-learn models on Python ML service...
                   </p>
                 )}
               </div>

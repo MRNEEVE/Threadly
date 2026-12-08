@@ -1,6 +1,9 @@
 import express from 'express';
 import dotenv from 'dotenv';
 import cors from 'cors';
+import path from 'path';
+import fs from 'fs';
+import { fileURLToPath } from 'url';
 import connectDB from './config/db.js';
 import { errorHandler } from './middleware/errorMiddleware.js';
 
@@ -17,16 +20,25 @@ import notificationRoutes from './routes/notificationRoutes.js';
 import subscriptionRoutes from './routes/subscriptionRoutes.js';
 import paymentRoutes from './routes/paymentRoutes.js';
 import posRoutes from './routes/posRoutes.js';
-import { getTransporter } from './services/emailService.js';
+import { getJwtSecret } from './utils/jwt.js';
 
 dotenv.config();
 
+// Fail fast in production if JWT_SECRET is missing
+getJwtSecret();
+
 
 const app = express();
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const distPath = path.resolve(__dirname, '../dist');
 
 const allowedOrigins = [
   'http://localhost:5173',
   'http://127.0.0.1:5173',
+  ...(process.env.RAILWAY_PUBLIC_DOMAIN
+    ? [`https://${process.env.RAILWAY_PUBLIC_DOMAIN}`]
+    : []),
   ...(process.env.CLIENT_URL
     ? process.env.CLIENT_URL.split(',').map((origin) => origin.trim()).filter(Boolean)
     : []),
@@ -43,56 +55,26 @@ app.get('/api', (req, res) => {
   res.send('API is running...');
 });
 
-// @desc    Send verification OTP code
-// @route   POST /send-code
-// @access  Public
-app.post('/send-code', async (req, res) => {
-  try {
-    const { userEmail } = req.body;
-    if (!userEmail) {
-      return res.status(400).json({ success: false, message: 'userEmail is required' });
-    }
+let dbReady = false;
+let dbError = null;
+let dbReadyPromise = null;
 
-    // Generate random 6-digit code
-    const code = Math.floor(100000 + Math.random() * 900000).toString();
-
-    const transporter = getTransporter();
-    if (!transporter) {
-      return res.status(500).json({ success: false, message: 'Email credentials not configured in server' });
-    }
-
-    await transporter.sendMail({
-      from: `"Verification" <${process.env.EMAIL_USER}>`,
-      to: userEmail,
-      subject: 'Your Verification Code',
-      text: `Your verification code is: ${code}`,
-      html: `
-        <div style="font-family: Arial, sans-serif; padding: 24px; border: 1px solid #e5e7eb; border-radius: 12px; max-width: 480px;">
-          <h2 style="color: #111827; margin-bottom: 8px;">Your Verification Code</h2>
-          <p style="color: #4b5563; font-size: 14px;">Use the 6-digit verification code below to verify your email:</p>
-          <div style="background-color: #f3f4f6; padding: 16px; border-radius: 8px; text-align: center; margin: 20px 0;">
-            <span style="font-family: monospace; font-size: 32px; font-weight: bold; letter-spacing: 8px; color: #166534;">${code}</span>
-          </div>
-          <p style="color: #9ca3af; font-size: 12px; margin-top: 16px;">This code will expire in 10 minutes. If you did not request this code, you can safely ignore this email.</p>
-        </div>
-      `,
-    });
-
-    console.log(`[POST /send-code] Successfully sent verification code ${code} to ${userEmail}`);
-
-    res.json({
-      success: true,
-      message: 'Verification code sent successfully!',
-      code,
-    });
-  } catch (error) {
-    console.error('[POST /send-code] Error sending verification email:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to send verification code email',
-      error: error.message,
-    });
+// Wait for MongoDB initialization on cold start / nodemon restarts so port 5000
+// stays open immediately and Vite proxy does not fail with ECONNREFUSED.
+app.use('/api', async (req, res, next) => {
+  if (req.path === '/' || dbReady) return next();
+  if (dbError) {
+    return res.status(503).json({ message: 'Database unavailable, please try again shortly.' });
   }
+  if (dbReadyPromise) {
+    try {
+      await dbReadyPromise;
+      return next();
+    } catch {
+      return res.status(503).json({ message: 'Database initialization failed.' });
+    }
+  }
+  next();
 });
 
 app.use('/api/auth', authRoutes);
@@ -109,29 +91,52 @@ app.use('/api/subscription', subscriptionRoutes);
 app.use('/api/payments', paymentRoutes);
 app.use('/api/pos', posRoutes);
 
+// Ensure unmatched /api/* requests return JSON 404 instead of the React SPA fallback
+app.use('/api', (req, res) => {
+  res.status(404).json({ message: `API route not found: ${req.method} ${req.originalUrl}` });
+});
+
+// Serve production React build from dist/ on the same origin
+if (fs.existsSync(distPath)) {
+  app.use(express.static(distPath));
+
+  app.use((req, res, next) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      return next();
+    }
+    if (req.path.startsWith('/api')) {
+      return next();
+    }
+    return res.sendFile(path.join(distPath, 'index.html'));
+  });
+}
+
 app.use(errorHandler);
 
 const PORT = process.env.PORT || 5000;
 
-const startServer = async () => {
-  try {
-    await connectDB();
-    const server = app.listen(PORT, '0.0.0.0', () => {
-      console.log(`Server running in ${process.env.NODE_ENV || 'development'} mode on port ${PORT}`);
+const startServer = () => {
+  dbReadyPromise = connectDB()
+    .then(() => {
+      dbReady = true;
+    })
+    .catch((err) => {
+      dbError = err;
+      throw err;
     });
 
-    server.on('error', (err) => {
-      if (err.code === 'EADDRINUSE') {
-        console.error(`Port ${PORT} is already in use by another process.`);
-      } else {
-        console.error('Server listen error:', err);
-      }
-      process.exit(1);
-    });
-  } catch (err) {
-    console.error('Failed to start server:', err);
+  const server = app.listen(PORT, '0.0.0.0', () => {
+    console.log(`Server running in ${process.env.NODE_ENV || 'development'} mode on port ${PORT}`);
+  });
+
+  server.on('error', (err) => {
+    if (err.code === 'EADDRINUSE') {
+      console.error(`Port ${PORT} is already in use by another process.`);
+    } else {
+      console.error('Server listen error:', err);
+    }
     process.exit(1);
-  }
+  });
 };
 
 startServer();

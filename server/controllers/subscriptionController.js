@@ -6,7 +6,7 @@ import Notification from '../models/Notification.js';
 // @access  Private
 export const getSubscription = async (req, res) => {
   try {
-    const user = await User.findById(req.user._id).select('subscriptionTier subscriptionExpiresAt aiCredits billingHistory name email');
+    const user = await User.findById(req.user._id).select('subscriptionTier subscriptionExpiresAt billingHistory name email');
     if (!user) {
       return res.status(404).json({ message: 'User not found' });
     }
@@ -14,7 +14,6 @@ export const getSubscription = async (req, res) => {
     res.json({
       subscriptionTier: user.subscriptionTier || 'Free',
       subscriptionExpiresAt: user.subscriptionExpiresAt,
-      aiCredits: user.aiCredits !== undefined ? user.aiCredits : 50,
       billingHistory: user.billingHistory || [],
     });
   } catch (error) {
@@ -55,24 +54,20 @@ export const upgradeSubscription = async (req, res) => {
       return res.json({
         subscriptionTier: user.subscriptionTier,
         subscriptionExpiresAt: user.subscriptionExpiresAt,
-        aiCredits: user.aiCredits || 50,
         billingHistory: user.billingHistory || [],
       });
     }
 
     let amount = 1499;
     let periodDays = 30;
-    let bonusCredits = 100;
 
     if (plan === 'Annual') {
       amount = 14390;
       periodDays = 365;
-      bonusCredits = 500;
     }
 
     user.subscriptionTier = plan;
     user.subscriptionExpiresAt = new Date(Date.now() + periodDays * 24 * 60 * 60 * 1000);
-    user.aiCredits = (user.aiCredits || 50) + bonusCredits;
 
     const invoiceId = `INV-${Date.now().toString().slice(-6)}-${Math.floor(1000 + Math.random() * 9000)}`;
 
@@ -94,7 +89,7 @@ export const upgradeSubscription = async (req, res) => {
     await Notification.create({
       user: user._id,
       title: '🎉 Subscription Activated!',
-      message: `You have successfully upgraded to the ${plan} Plan. +${bonusCredits} AI Credits added!`,
+      message: `You have successfully upgraded to the ${plan} Plan.`,
       type: 'system',
       link: '/subscription',
       isRead: false,
@@ -103,71 +98,8 @@ export const upgradeSubscription = async (req, res) => {
     res.json({
       subscriptionTier: user.subscriptionTier,
       subscriptionExpiresAt: user.subscriptionExpiresAt,
-      aiCredits: user.aiCredits,
       billingHistory: user.billingHistory,
       message: `Successfully upgraded to ${plan} Plan!`,
-    });
-  } catch (error) {
-    res.status(500).json({ message: error.message });
-  }
-};
-
-// @desc    Purchase AI Credits pack
-// @route   POST /api/subscription/credits
-// @access  Private
-export const buyAiCredits = async (req, res) => {
-  try {
-    const { creditsPack, paymentMethod } = req.body;
-    const credits = Number(creditsPack);
-
-    const priceMap = {
-      100: 499,
-      250: 999,
-      600: 1999,
-    };
-
-    const amount = priceMap[credits] || 499;
-    const creditsToAdd = priceMap[credits] ? credits : 100;
-
-    const user = await User.findById(req.user._id);
-    if (!user) {
-      return res.status(404).json({ message: 'User not found' });
-    }
-
-    user.aiCredits = (user.aiCredits || 50) + creditsToAdd;
-
-    const invoiceId = `CRED-${Date.now().toString().slice(-6)}-${Math.floor(1000 + Math.random() * 9000)}`;
-
-    if (!user.billingHistory) {
-      user.billingHistory = [];
-    }
-
-    user.billingHistory.unshift({
-      planName: `${creditsToAdd} AI Credits Pack`,
-      amount,
-      paymentMethod: paymentMethod || 'Easypaisa',
-      date: new Date(),
-      status: 'Paid',
-      invoiceId,
-    });
-
-    await user.save();
-
-    await Notification.create({
-      user: user._id,
-      title: '⚡ AI Credits Added',
-      message: `Successfully purchased ${creditsToAdd} AI Credits. Your new balance is ${user.aiCredits}.`,
-      type: 'system',
-      link: '/subscription',
-      isRead: false,
-    });
-
-    res.json({
-      subscriptionTier: user.subscriptionTier || 'Free',
-      subscriptionExpiresAt: user.subscriptionExpiresAt,
-      aiCredits: user.aiCredits,
-      billingHistory: user.billingHistory,
-      message: `Successfully added ${creditsToAdd} AI Credits!`,
     });
   } catch (error) {
     res.status(500).json({ message: error.message });

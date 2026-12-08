@@ -42,6 +42,10 @@ const connectDB = async () => {
       return;
     }
 
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('MONGO_URI environment variable is required in production.');
+    }
+
     // 2. Otherwise, use persistent local disk storage in 'data/db' so user accounts and data never get erased
     const dataDir = path.resolve('data/db');
     if (!fs.existsSync(dataDir)) {

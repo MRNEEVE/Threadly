@@ -9,6 +9,19 @@ import {
   generateInsights,
 } from '../services/geminiService.js';
 
+const ML_REQUEST_TIMEOUT_MS = 20000;
+
+function getMlBaseUrl() {
+  return (process.env.ML_SERVICE_URL || 'http://127.0.0.1:8000').replace(/\/+$/, '');
+}
+
+function buildMlPayload(payload) {
+  if (process.env.NODE_ENV !== 'production' && process.env.MONGO_URI) {
+    return { ...payload, mongoUri: process.env.MONGO_URI };
+  }
+  return payload;
+}
+
 // ────────────────────────────────────────────────────────
 // Helper: Build business context from MongoDB data
 // ────────────────────────────────────────────────────────
@@ -353,6 +366,7 @@ export const getPredictions = async (req, res) => {
 
       return res.json({
         success: true,
+        mlSource: 'no-data',
         parameters: { horizon, category, sensitivity },
         dataQuality: {
           hasRealSalesData: false,
@@ -394,28 +408,35 @@ export const getPredictions = async (req, res) => {
     }
 
     // 1. Attempt calling the dedicated Python Machine Learning microservice
-    const mlUrl = process.env.ML_SERVICE_URL || 'http://127.0.0.1:8000';
+    const mlUrl = getMlBaseUrl();
+    let mlFallbackReason = null;
     try {
       const mlResponse = await fetch(`${mlUrl}/predict`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          userId: userId.toString(),
-          horizon,
-          category,
-          sensitivity,
-          mongoUri: process.env.MONGO_URI,
-        }),
+        body: JSON.stringify(
+          buildMlPayload({
+            userId: userId.toString(),
+            horizon,
+            category,
+            sensitivity,
+          })
+        ),
+        signal: AbortSignal.timeout(ML_REQUEST_TIMEOUT_MS),
       });
 
       if (mlResponse.ok) {
         const mlData = await mlResponse.json();
-        return res.json(mlData);
+        return res.json({ ...mlData, mlSource: 'python-ml' });
       } else {
         const errDetail = await mlResponse.text();
+        mlFallbackReason = `Python ML service returned HTTP ${mlResponse.status}`;
         console.warn(`ML Service HTTP ${mlResponse.status}: ${errDetail}`);
       }
     } catch (mlErr) {
+      mlFallbackReason = mlErr.name === 'TimeoutError'
+        ? 'Python ML service timed out'
+        : 'Python ML service unreachable';
       console.warn('ML Service unreachable, using internal baseline:', mlErr.message);
     }
 
@@ -704,9 +725,9 @@ export const getPredictions = async (req, res) => {
       : 0;
 
     const userCache = userModelCache.get(userId.toString()) || {
-      version: 'Threadly-Forecast v2.6',
+      version: 'Threadly-Fallback v2.6',
       algorithm: hasRealData
-        ? 'Linear Trend + Seasonal Adjustment (based on actual sales data)'
+        ? 'Node.js Heuristic Fallback (Linear Trend + Seasonal Adjustment)'
         : 'No Sales Data (Awaiting transactions)',
       lastTrained: new Date().toISOString(),
       confidenceScore,
@@ -725,6 +746,8 @@ export const getPredictions = async (req, res) => {
 
     res.json({
       success: true,
+      mlSource: 'node-fallback',
+      mlFallbackReason: mlFallbackReason || 'Python ML service unavailable',
       parameters: { horizon, category, sensitivity },
       dataQuality: {
         hasRealSalesData: hasRealData,
@@ -768,59 +791,58 @@ export const getPredictions = async (req, res) => {
 export const updateModelPredictions = async (req, res) => {
   try {
     const userId = req.user._id;
-    const mlUrl = process.env.ML_SERVICE_URL || 'http://127.0.0.1:8000';
+    const mlUrl = getMlBaseUrl();
 
     try {
       const mlResponse = await fetch(`${mlUrl}/train`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          userId: userId.toString(),
-          mongoUri: process.env.MONGO_URI,
-        }),
+        body: JSON.stringify(
+          buildMlPayload({
+            userId: userId.toString(),
+          })
+        ),
+        signal: AbortSignal.timeout(ML_REQUEST_TIMEOUT_MS),
       });
 
-      if (mlResponse.ok) {
-        const trainResult = await mlResponse.json();
-        return res.json({
-          success: true,
-          message: trainResult.message,
-          modelMeta: trainResult.modelMeta,
+      if (!mlResponse.ok) {
+        const errDetail = await mlResponse.text();
+        console.warn(`ML Training HTTP ${mlResponse.status}: ${errDetail}`);
+        return res.status(502).json({
+          success: false,
+          mlSource: 'python-ml',
+          message: `Python ML training service returned HTTP ${mlResponse.status}.`,
+        });
+      }
+
+      const trainResult = await mlResponse.json();
+      if (!trainResult.success) {
+        return res.status(400).json({
+          success: false,
+          mlSource: 'python-ml',
+          message: trainResult.message || 'Model training could not be completed.',
           dataQuality: trainResult.data_quality,
         });
       }
+
+      return res.json({
+        success: true,
+        mlSource: 'python-ml',
+        message: trainResult.message,
+        modelMeta: trainResult.modelMeta,
+        dataQuality: trainResult.data_quality,
+      });
     } catch (mlErr) {
       console.warn('ML Training service unavailable:', mlErr.message);
+      return res.status(503).json({
+        success: false,
+        mlSource: 'unavailable',
+        message:
+          mlErr.name === 'TimeoutError'
+            ? 'Python ML training service timed out. Please try again.'
+            : 'Python ML training service is unavailable. Verify ML_SERVICE_URL and ensure the ML service is running.',
+      });
     }
-
-    // Fallback response if ML service is unreachable
-    const [salesCount, productCount] = await Promise.all([
-      Sale.countDocuments({ user: userId }),
-      Product.countDocuments({ user: userId }),
-    ]);
-
-    const hasData = salesCount >= 14;
-    const newMeta = {
-      version: 'Threadly-ML v3.0 (Baseline)',
-      algorithm: hasData ? 'Ridge Regression + Seasonal Adjustment' : 'Moving Average Baseline',
-      lastTrained: new Date().toISOString(),
-      confidenceScore: hasData ? 82 : 65,
-      accuracy: hasData ? 80 : 60,
-      mae: hasData ? 2.5 : 3.8,
-      rmse: hasData ? 3.2 : 4.5,
-      rSquared: hasData ? 0.81 : 0.0,
-      dataPointsUsed: salesCount,
-    };
-
-    userModelCache.set(userId.toString(), newMeta);
-
-    res.json({
-      success: true,
-      message: hasData
-        ? `Model retrained on ${salesCount} transaction records.`
-        : 'Baseline parameters calibrated. Minimum 14 daily sales records recommended for full ML regression.',
-      modelMeta: newMeta,
-    });
   } catch (error) {
     console.error('Update model error:', error);
     res.status(500).json({ message: error.message });

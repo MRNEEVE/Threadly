@@ -25,8 +25,10 @@ if db_config_file.exists():
 
 MONGO_URI = os.getenv("MONGO_URI") or dynamic_mongo_uri or "mongodb://127.0.0.1:27017/clothing_assistant_db"
 DB_NAME = os.getenv("DB_NAME", "clothing_assistant_db")
-PORT = int(os.getenv("ML_PORT", "8000"))
-HOST = os.getenv("ML_HOST", "127.0.0.1")
+PORT = int(os.getenv("ML_PORT") or os.getenv("PORT") or "8000")
+HOST = os.getenv("ML_HOST") or (
+    "0.0.0.0" if (os.getenv("RAILWAY_ENVIRONMENT") or os.getenv("RAILWAY_SERVICE_NAME")) else "127.0.0.1"
+)
 
 # Machine Learning Constraints
 MIN_TRAINING_SAMPLES = 14  # Minimum daily records needed for full ML regression

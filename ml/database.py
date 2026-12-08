@@ -1,4 +1,5 @@
 import json
+import os
 from typing import List, Dict, Any, Optional
 from pymongo import MongoClient
 from bson import ObjectId
@@ -9,11 +10,11 @@ _client_cache: Dict[str, MongoClient] = {}
 def get_mongo_client(custom_uri: Optional[str] = None) -> MongoClient:
     """
     Get or create a cached PyMongo client.
-    Prefers custom_uri if provided, otherwise checks db_config.json, then config.MONGO_URI.
+    Prefers custom_uri if provided, then MONGO_URI from environment, then db_config.json, then config.MONGO_URI.
     """
-    uri = custom_uri
+    uri = custom_uri or os.getenv("MONGO_URI")
     if not uri:
-        # Check if Node server wrote an updated URI to db_config.json
+        # Check if Node server wrote an updated URI to db_config.json (local dev fallback)
         cfg_file = BASE_DIR / "db_config.json"
         if cfg_file.exists():
             try:
@@ -27,7 +28,7 @@ def get_mongo_client(custom_uri: Optional[str] = None) -> MongoClient:
         uri = MONGO_URI
 
     if uri not in _client_cache:
-        _client_cache[uri] = MongoClient(uri, serverSelectionTimeoutMS=5000)
+        _client_cache[uri] = MongoClient(uri, serverSelectionTimeoutMS=10000)
 
     return _client_cache[uri]
 

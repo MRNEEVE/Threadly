@@ -1202,19 +1202,24 @@ export const posMLDemandInsight = async (req, res) => {
 
     // Call ML Microservice or compute moving average demand
     let predictedWeeklyUnits = 8;
-    const mlUrl = process.env.ML_SERVICE_URL || 'http://127.0.0.1:8000';
+    let mlSource = 'node-fallback';
+    const mlUrl = (process.env.ML_SERVICE_URL || 'http://127.0.0.1:8000').replace(/\/+$/, '');
+    const mlPayload = {
+      userId: userId.toString(),
+      horizon: 7,
+      category: product.category || 'all',
+      sensitivity: 'balanced',
+      ...(process.env.NODE_ENV !== 'production' && process.env.MONGO_URI
+        ? { mongoUri: process.env.MONGO_URI }
+        : {}),
+    };
 
     try {
       const mlResponse = await fetch(`${mlUrl}/predict`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          userId: userId.toString(),
-          horizon: 7,
-          category: product.category || 'all',
-          sensitivity: 'balanced',
-          mongoUri: process.env.MONGO_URI,
-        }),
+        body: JSON.stringify(mlPayload),
+        signal: AbortSignal.timeout(20000),
       });
 
       if (mlResponse.ok) {
@@ -1223,6 +1228,19 @@ export const posMLDemandInsight = async (req, res) => {
           predictedWeeklyUnits = Math.round(
             mlData.future_predictions.reduce((s, d) => s + (d.predicted_units || 0), 0)
           );
+          mlSource = 'python-ml';
+        } else if (typeof mlData.kpis?.totalPredictedUnits === 'number' && Array.isArray(mlData.demandData)) {
+          predictedWeeklyUnits = Math.max(0, Math.round(mlData.kpis.totalPredictedUnits));
+          mlSource = 'python-ml';
+        } else if (Array.isArray(mlData.demandData)) {
+          const forecastPoints = mlData.demandData.filter((d) => d.isForecast);
+          if (forecastPoints.length > 0) {
+            predictedWeeklyUnits = Math.max(
+              0,
+              Math.round(forecastPoints.reduce((s, d) => s + (d.predicted || 0), 0))
+            );
+            mlSource = 'python-ml';
+          }
         }
       }
     } catch {
@@ -1265,6 +1283,7 @@ Write a 1-sentence actionable insight for the cashier/manager.`;
 
     res.json({
       success: true,
+      mlSource,
       productId: product._id,
       name: product.name,
       currentStock,

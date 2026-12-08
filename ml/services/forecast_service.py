@@ -30,7 +30,7 @@ def generate_user_forecast(
     sales = fetch_user_sales(user_id, custom_uri)
     products = fetch_user_products(user_id, custom_uri)
 
-    df_daily, meta = preprocess_sales_data(sales, filter_category=category)
+    df_daily, meta = preprocess_sales_data(sales, filter_category=category, products=products)
     has_sufficient_data = meta["is_sufficient"]
 
     # 2. Extract Category breakdown from real catalog and historical orders
@@ -38,7 +38,7 @@ def generate_user_forecast(
     all_categories = ["all"] + sorted(list(set([c["name"] for c in category_breakdown])))
 
     # 3. Model & Prediction
-    forecaster = SalesForecaster(user_id=user_id)
+    forecaster = SalesForecaster(user_id=user_id, category=category)
     has_any_sales = bool(sales and len(sales) > 0 and meta.get("total_records", 0) > 0)
     
     if has_sufficient_data:

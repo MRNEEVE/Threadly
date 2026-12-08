@@ -257,19 +257,9 @@ export default function Login() {
                     autoFocus
                     value={twoFactorCode}
                     onChange={(e) => setTwoFactorCode(e.target.value.replace(/\D/g, ''))}
-                    placeholder="123456"
+                    placeholder="000000"
                     className="block w-full py-3 px-4 bg-gray-50 border border-gray-200 rounded-xl text-center font-mono text-2xl tracking-[0.5em] text-gray-900 placeholder-gray-300 focus:bg-white focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 transition-all font-bold"
                   />
-                  <div className="flex items-center justify-between mt-1.5 text-[11px] text-gray-500">
-                    <span>Session code or fallback:</span>
-                    <button
-                      type="button"
-                      onClick={() => setTwoFactorCode('123456')}
-                      className="font-mono font-medium text-brand-800 hover:underline"
-                    >
-                      Use 123456
-                    </button>
-                  </div>
                 </div>
 
                 <Button type="submit" variant="primary" className="w-full py-3.5 text-base mt-2" disabled={isLoading}>

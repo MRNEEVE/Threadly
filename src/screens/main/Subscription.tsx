@@ -2,7 +2,6 @@ import {
   Gift,
   Crown,
   Zap,
-  Sparkles,
   Check,
   Receipt,
   X,
@@ -32,17 +31,15 @@ interface BillingRecord {
 interface SubscriptionData {
   subscriptionTier: string;
   subscriptionExpiresAt?: string;
-  aiCredits: number;
   billingHistory: BillingRecord[];
 }
 
 export default function Subscription() {
   const { user, updateUser } = useAuth();
 
-  const [activeTab, setActiveTab] = useState<'plans' | 'credits' | 'billing'>('plans');
+  const [activeTab, setActiveTab] = useState<'plans' | 'billing'>('plans');
   const [subData, setSubData] = useState<SubscriptionData>({
     subscriptionTier: user?.subscriptionTier || 'Free',
-    aiCredits: 50,
     billingHistory: [],
   });
   const [_isLoading, setIsLoading] = useState(false);
@@ -50,11 +47,9 @@ export default function Subscription() {
   // Modal State for Checkout (EasyPaisa Exclusive)
   const [checkoutModalOpen, setCheckoutModalOpen] = useState(false);
   const [selectedItem, setSelectedItem] = useState<{
-    type: 'plan' | 'credits';
     name: string;
     price: number;
     period?: string;
-    credits?: number;
   } | null>(null);
   const paymentMethod = 'EasyPaisa';
   const [isProcessing, setIsProcessing] = useState(false);
@@ -91,13 +86,11 @@ export default function Subscription() {
 
   // Handle plan purchase or upgrade
   const handleOpenCheckout = (
-    type: 'plan' | 'credits',
     name: string,
     price: number,
-    period?: string,
-    credits?: number
+    period?: string
   ) => {
-    setSelectedItem({ type, name, price, period, credits });
+    setSelectedItem({ name, price, period });
     setCheckoutSuccess(false);
     setCheckoutModalOpen(true);
   };
@@ -108,64 +101,35 @@ export default function Subscription() {
     setIsProcessing(true);
 
     try {
-      if (selectedItem.type === 'plan') {
-        const res = await authFetch('/api/subscription/upgrade', {
-          method: 'POST',
-          body: JSON.stringify({
-            plan: selectedItem.name,
-            paymentMethod,
-          }),
-        });
+      const res = await authFetch('/api/subscription/upgrade', {
+        method: 'POST',
+        body: JSON.stringify({
+          plan: selectedItem.name,
+          paymentMethod,
+        }),
+      });
 
-        const data = await res.json();
-        if (res.ok) {
-          setSubData((prev) => ({
-            ...prev,
-            subscriptionTier: data.subscriptionTier || prev.subscriptionTier,
-            subscriptionExpiresAt: data.subscriptionExpiresAt,
-            aiCredits: data.aiCredits !== undefined ? data.aiCredits : prev.aiCredits,
-            billingHistory: data.billingHistory || prev.billingHistory,
-          }));
+      const data = await res.json();
+      if (res.ok) {
+        setSubData((prev) => ({
+          ...prev,
+          subscriptionTier: data.subscriptionTier || prev.subscriptionTier,
+          subscriptionExpiresAt: data.subscriptionExpiresAt,
+          billingHistory: data.billingHistory || prev.billingHistory,
+        }));
 
-          if (data.subscriptionTier && user) {
-            updateUser({ subscriptionTier: data.subscriptionTier });
-          }
-
-          setCheckoutSuccess(true);
-          setTimeout(() => {
-            setCheckoutModalOpen(false);
-            setCheckoutSuccess(false);
-            window.dispatchEvent(new CustomEvent('notifications:refresh'));
-          }, 2000);
-        } else {
-          alert(data.message || 'Payment failed');
+        if (data.subscriptionTier && user) {
+          updateUser({ subscriptionTier: data.subscriptionTier });
         }
+
+        setCheckoutSuccess(true);
+        setTimeout(() => {
+          setCheckoutModalOpen(false);
+          setCheckoutSuccess(false);
+          window.dispatchEvent(new CustomEvent('notifications:refresh'));
+        }, 2000);
       } else {
-        const res = await authFetch('/api/subscription/credits', {
-          method: 'POST',
-          body: JSON.stringify({
-            creditsPack: selectedItem.credits,
-            paymentMethod,
-          }),
-        });
-
-        const data = await res.json();
-        if (res.ok) {
-          setSubData((prev) => ({
-            ...prev,
-            aiCredits: data.aiCredits !== undefined ? data.aiCredits : prev.aiCredits,
-            billingHistory: data.billingHistory || prev.billingHistory,
-          }));
-
-          setCheckoutSuccess(true);
-          setTimeout(() => {
-            setCheckoutModalOpen(false);
-            setCheckoutSuccess(false);
-            window.dispatchEvent(new CustomEvent('notifications:refresh'));
-          }, 2000);
-        } else {
-          alert(data.message || 'Payment failed');
-        }
+        alert(data.message || 'Payment failed');
       }
     } catch (err: any) {
       console.error('[EasyPaisa] Checkout error:', err);
@@ -184,7 +148,7 @@ export default function Subscription() {
       price: 0,
       priceFormatted: 'Rs. 0',
       period: '/ month',
-      features: ['Up to 50 products', 'Basic reports', '50 AI Credits included', 'Standard support'],
+      features: ['Up to 50 products', 'Basic reports', 'Standard support'],
       cta: 'Free Plan',
       isPopular: false,
     },
@@ -195,7 +159,7 @@ export default function Subscription() {
       price: 1499,
       priceFormatted: 'Rs. 1,499',
       period: '/ month',
-      features: ['Unlimited products', 'Advanced analytics', '+100 Bonus AI Credits', 'Priority support', 'Export reports & bills'],
+      features: ['Unlimited products', 'Advanced analytics', 'Priority support', 'Export reports & bills'],
       cta: 'Upgrade to Premium',
       isPopular: true,
     },
@@ -207,50 +171,10 @@ export default function Subscription() {
       priceFormatted: 'Rs. 14,390',
       period: '/ year',
       subPrice: '(Rs. 1,199 / month)',
-      features: ['All Premium features', '2 months completely free', '+500 Bonus AI Credits', 'Dedicated manager', 'Early access to features'],
+      features: ['All Premium features', '2 months completely free', 'Dedicated manager', 'Early access to features'],
       cta: 'Upgrade to Annual',
       isPopular: false,
       badge: 'Save 20%',
-    },
-    {
-      name: 'AI Credits',
-      icon: <Sparkles className="w-6 h-6 text-blue-500" />,
-      description: 'Extra AI usage for predictions',
-      price: 499,
-      priceFormatted: 'Rs. 499',
-      period: '/ 100 credits',
-      features: ['Use AI Assistant', 'Generate sales forecasts', 'Get smart inventory tips', 'Valid for 6 months'],
-      cta: 'Buy 100 Credits',
-      isPopular: false,
-    },
-  ];
-
-  const creditPacks = [
-    {
-      credits: 100,
-      name: 'Starter AI Pack',
-      price: 499,
-      popular: false,
-      description: 'Ideal for occasional predictions & assistance',
-      perks: ['100 AI queries & predictions', 'Valid for 6 months', 'Instant activation'],
-    },
-    {
-      credits: 250,
-      name: 'Growth AI Pack',
-      price: 999,
-      popular: true,
-      badge: 'Save 20%',
-      description: 'Best for weekly business forecasting & restock advice',
-      perks: ['250 AI queries & predictions', 'Valid for 1 year', 'Priority AI processing queue', 'Deep sales analysis'],
-    },
-    {
-      credits: 600,
-      name: 'Pro Power Pack',
-      price: 1999,
-      popular: false,
-      badge: 'Save 33%',
-      description: 'Maximum AI capabilities for high-volume boutiques',
-      perks: ['600 AI queries & predictions', 'No expiration date', 'VIP Dedicated AI compute', 'Automated restock triggers'],
     },
   ];
 
@@ -301,26 +225,6 @@ export default function Subscription() {
             )}
           </div>
         </div>
-
-        {/* AI Credits Badge */}
-        <div className="flex items-center gap-4 border-t md:border-t-0 md:border-l border-white/10 pt-3 md:pt-0 md:pl-6">
-          <div>
-            <div className="flex items-center gap-1.5 text-xs text-brand-200">
-              <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-              <span>Available AI Credits</span>
-            </div>
-            <p className="text-2xl font-black text-amber-300 tracking-tight">
-              {subData.aiCredits !== undefined ? subData.aiCredits : 50}
-            </p>
-          </div>
-          <Button
-            variant="white"
-            onClick={() => setActiveTab('credits')}
-            className="text-xs py-2 px-3.5 font-bold rounded-lg shrink-0 cursor-pointer shadow-sm text-gray-900 bg-white hover:bg-gray-100 border border-white/20"
-          >
-            Buy Credits
-          </Button>
-        </div>
       </div>
 
       {/* Navigation Tabs */}
@@ -336,19 +240,6 @@ export default function Subscription() {
         >
           <Crown className="w-4 h-4" />
           Subscription Plans
-        </button>
-
-        <button
-          onClick={() => setActiveTab('credits')}
-          className={clsx(
-            "px-6 py-3 text-sm font-semibold border-b-2 transition-all cursor-pointer flex items-center gap-2",
-            activeTab === 'credits'
-              ? "border-brand-800 text-brand-800 bg-brand-50/40"
-              : "border-transparent text-gray-500 hover:text-gray-900 hover:border-gray-300"
-          )}
-        >
-          <Sparkles className="w-4 h-4 text-amber-500" />
-          AI Credits Store
         </button>
 
         <button
@@ -368,7 +259,7 @@ export default function Subscription() {
       {/* TAB 1: SUBSCRIPTION PLANS */}
       {activeTab === 'plans' && (
         <div className="space-y-8">
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {plans.map((plan) => {
               const isCurrent = currentTier.toLowerCase() === plan.name.toLowerCase();
 
@@ -446,13 +337,7 @@ export default function Subscription() {
                       <Button
                         variant={plan.isPopular ? 'primary' : 'outline'}
                         className="w-full font-semibold cursor-pointer"
-                        onClick={() => {
-                          if (plan.name === 'AI Credits') {
-                            handleOpenCheckout('credits', '100 AI Credits', 499, undefined, 100);
-                          } else {
-                            handleOpenCheckout('plan', plan.name, plan.price, plan.period);
-                          }
-                        }}
+                        onClick={() => handleOpenCheckout(plan.name, plan.price, plan.period)}
                       >
                         {plan.cta}
                       </Button>
@@ -485,7 +370,7 @@ export default function Subscription() {
             </div>
             <Button
               variant="white"
-              onClick={() => handleOpenCheckout('plan', 'Premium', 1499, '/ month')}
+              onClick={() => handleOpenCheckout('Premium', 1499, '/ month')}
               className="z-10 bg-white text-gray-900 hover:bg-gray-100 shrink-0 px-8 py-3 font-bold cursor-pointer shadow-md text-sm"
             >
               {currentTier === 'Free' ? 'Upgrade to Premium Now' : 'Manage Subscription'}
@@ -494,82 +379,7 @@ export default function Subscription() {
         </div>
       )}
 
-      {/* TAB 2: AI CREDITS STORE */}
-      {activeTab === 'credits' && (
-        <div className="space-y-6">
-          <div className="bg-amber-50 border border-amber-200 rounded-2xl p-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-            <div className="flex items-center gap-4">
-              <div className="w-12 h-12 rounded-xl bg-amber-500/20 text-amber-700 flex items-center justify-center shrink-0">
-                <Sparkles className="w-6 h-6" />
-              </div>
-              <div>
-                <h3 className="font-bold text-gray-900 text-lg">AI Assistant & Forecast Credits</h3>
-                <p className="text-sm text-gray-600">
-                  Each AI action (such as generating 30-day demand predictions or fashion trend insights) consumes 1 to 5 credits.
-                </p>
-              </div>
-            </div>
-            <div className="bg-white px-5 py-3 rounded-xl border border-amber-200 text-center shrink-0">
-              <p className="text-xs text-gray-500 font-semibold uppercase">Current Balance</p>
-              <p className="text-2xl font-black text-amber-600">{subData.aiCredits !== undefined ? subData.aiCredits : 50} Credits</p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {creditPacks.map((pack) => (
-              <Card
-                key={pack.name}
-                className={clsx(
-                  "relative border-2 hover:shadow-lg transition-all flex flex-col justify-between",
-                  pack.popular ? "border-brand-800 shadow-md ring-1 ring-brand-800/10" : "border-gray-200"
-                )}
-              >
-                {pack.badge && (
-                  <div className="absolute -top-3 left-1/2 -translate-x-1/2 z-10">
-                    <span className="bg-orange-500 text-white text-[10px] font-bold px-3 py-1 rounded-full uppercase tracking-wider">
-                      {pack.badge}
-                    </span>
-                  </div>
-                )}
-
-                <CardContent className="pt-8 pb-6 flex flex-col h-full">
-                  <div>
-                    <div className="w-10 h-10 rounded-xl bg-brand-50 text-brand-800 flex items-center justify-center mb-3">
-                      <Sparkles className="w-5 h-5" />
-                    </div>
-                    <h3 className="font-bold text-gray-900 text-lg">{pack.name}</h3>
-                    <p className="text-xs text-gray-500 mt-1">{pack.description}</p>
-
-                    <div className="my-5">
-                      <span className="text-3xl font-black text-gray-900">Rs. {pack.price.toLocaleString()}</span>
-                      <span className="text-sm text-gray-500 ml-1">/ {pack.credits} Credits</span>
-                    </div>
-
-                    <ul className="space-y-2.5 mb-8 border-t border-gray-100 pt-4">
-                      {pack.perks.map((perk, i) => (
-                        <li key={i} className="flex items-center gap-2 text-xs text-gray-600">
-                          <Check className="w-3.5 h-3.5 text-brand-800 shrink-0" />
-                          <span>{perk}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-
-                  <Button
-                    variant={pack.popular ? 'primary' : 'outline'}
-                    onClick={() => handleOpenCheckout('credits', pack.name, pack.price, undefined, pack.credits)}
-                    className="w-full font-semibold cursor-pointer"
-                  >
-                    Buy {pack.credits} Credits
-                  </Button>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* TAB 3: BILLING HISTORY & INVOICES */}
+      {/* TAB 2: BILLING HISTORY & INVOICES */}
       {activeTab === 'billing' && (
         <div className="space-y-6">
           <Card>
@@ -647,7 +457,7 @@ export default function Subscription() {
                         <td colSpan={7} className="px-6 py-12 text-center text-gray-400">
                           <Receipt className="w-8 h-8 mx-auto mb-2 text-gray-300 stroke-[1.5]" />
                           <p className="text-sm font-medium text-gray-600">No payment history yet.</p>
-                          <p className="text-xs text-gray-400 mt-0.5">When you upgrade or purchase AI credits, your invoices will appear here.</p>
+                          <p className="text-xs text-gray-400 mt-0.5">When you upgrade your plan, your invoices will appear here.</p>
                         </td>
                       </tr>
                     )}

@@ -27,10 +27,6 @@ const userSchema = new mongoose.Schema(
     subscriptionExpiresAt: {
       type: Date,
     },
-    aiCredits: {
-      type: Number,
-      default: 50,
-    },
     billingHistory: [
       {
         planName: { type: String, required: true },

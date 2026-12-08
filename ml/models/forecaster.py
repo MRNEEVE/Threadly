@@ -1,6 +1,8 @@
+import hashlib
 import joblib
 import json
 import logging
+import re
 from datetime import datetime, timedelta
 from typing import Dict, Any, Tuple, List, Optional
 import numpy as np
@@ -23,12 +25,24 @@ class SalesForecaster:
     evaluates them chronologically on unseen test data against a moving-average baseline,
     and generates multi-step recursive forecasts with empirical uncertainty bounds.
     """
-    def __init__(self, user_id: str):
+    def __init__(self, user_id: str, category: str = "all"):
         self.user_id = user_id
+        self.category = (category or "all").strip() or "all"
         self.model = None
         self.model_name = "RidgeRegression"
         self.metadata: Dict[str, Any] = {}
         self.is_trained = False
+
+        user_slug = re.sub(r"[^a-zA-Z0-9_-]+", "_", str(user_id)).strip("_") or "user"
+        cat_lower = self.category.lower()
+        if cat_lower == "all":
+            self.model_path = SAVED_MODELS_DIR / f"{user_slug}_model.pkl"
+            self.meta_path = SAVED_MODELS_DIR / f"{user_slug}_metadata.json"
+        else:
+            cat_slug = re.sub(r"[^a-z0-9_-]+", "_", cat_lower).strip("_") or "category"
+            cat_hash = hashlib.sha1(cat_lower.encode("utf-8")).hexdigest()[:6]
+            self.model_path = SAVED_MODELS_DIR / f"{user_slug}__cat_{cat_slug}_{cat_hash}_model.pkl"
+            self.meta_path = SAVED_MODELS_DIR / f"{user_slug}__cat_{cat_slug}_{cat_hash}_metadata.json"
 
     def train_and_select_best(self, df_daily: pd.DataFrame) -> Dict[str, Any]:
         """
@@ -100,6 +114,7 @@ class SalesForecaster:
 
         self.metadata = {
             "user_id": self.user_id,
+            "category": self.category,
             "algorithm": best_name,
             "version": "Threadly-ML-v3.0",
             "last_trained": datetime.now().isoformat(),
@@ -216,23 +231,17 @@ class SalesForecaster:
         return forecast_points
 
     def _save_model(self):
-        model_path = SAVED_MODELS_DIR / f"{self.user_id}_model.pkl"
-        meta_path = SAVED_MODELS_DIR / f"{self.user_id}_metadata.json"
-        
-        joblib.dump(self.model, model_path)
-        with open(meta_path, "w") as f:
+        joblib.dump(self.model, self.model_path)
+        with open(self.meta_path, "w") as f:
             json.dump(self.metadata, f, indent=2)
-            
-        logger.info(f"Model saved to {model_path}")
+
+        logger.info(f"Model saved to {self.model_path}")
 
     def _load_model(self) -> bool:
-        model_path = SAVED_MODELS_DIR / f"{self.user_id}_model.pkl"
-        meta_path = SAVED_MODELS_DIR / f"{self.user_id}_metadata.json"
-        
-        if model_path.exists() and meta_path.exists():
+        if self.model_path.exists() and self.meta_path.exists():
             try:
-                self.model = joblib.load(model_path)
-                with open(meta_path, "r") as f:
+                self.model = joblib.load(self.model_path)
+                with open(self.meta_path, "r") as f:
                     self.metadata = json.load(f)
                 self.model_name = self.metadata.get("algorithm", "Ridge Regression")
                 self.is_trained = True

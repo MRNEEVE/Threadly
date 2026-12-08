@@ -10,7 +10,8 @@ logger = logging.getLogger("ml.preprocessing")
 
 def preprocess_sales_data(
     raw_sales: List[Dict[str, Any]], 
-    filter_category: Optional[str] = None
+    filter_category: Optional[str] = None,
+    products: Optional[List[Dict[str, Any]]] = None,
 ) -> Tuple[pd.DataFrame, Dict[str, Any]]:
     """
     Process raw sales transactions into a daily aggregated time series.
@@ -29,6 +30,16 @@ def preprocess_sales_data(
             "message": "No sales transactions found in database."
         }
 
+    product_category_by_id: Dict[str, str] = {}
+    if products:
+        for p in products:
+            cat_val = str(p.get("category", "") or "")
+            if cat_val:
+                if p.get("_id"):
+                    product_category_by_id[str(p.get("_id"))] = cat_val
+                if p.get("productId"):
+                    product_category_by_id[str(p.get("productId"))] = cat_val
+
     # Extract individual line items into flat records
     rows = []
     for sale in raw_sales:
@@ -46,6 +57,12 @@ def preprocess_sales_data(
                 product_name = str(item.get("productName", "") or "")
                 product_id = str(item.get("product", "") or item.get("productId", "") or "")
                 category = str(item.get("category", "") or "")
+                if not category and product_category_by_id:
+                    category = (
+                        product_category_by_id.get(str(item.get("product", "") or ""))
+                        or product_category_by_id.get(str(item.get("productId", "") or ""))
+                        or ""
+                    )
                 
                 rows.append({
                     "date": pd.to_datetime(sale_date),
@@ -123,12 +140,12 @@ def preprocess_sales_data(
     mean_price = df[df["qty"] > 0]["price"].mean() if not df[df["qty"] > 0].empty else 2500.0
     df_daily["avg_price"] = df_daily["avg_price"].replace(0.0, np.nan).bfill().ffill().fillna(mean_price)
 
-    unique_days = len(df_daily)
-    is_sufficient = unique_days >= 14 and (df_daily["units"].sum() > 0)
+    unique_days = int(len(df_daily))
+    is_sufficient = bool(unique_days >= 14 and float(df_daily["units"].sum()) > 0)
 
     metadata = {
         "is_sufficient": is_sufficient,
-        "total_records": len(raw_sales),
+        "total_records": int(len(raw_sales)),
         "unique_days": unique_days,
         "start_date": min_date.strftime("%Y-%m-%d"),
         "end_date": max_date.strftime("%Y-%m-%d"),

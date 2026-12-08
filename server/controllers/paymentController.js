@@ -80,7 +80,7 @@ export const createPayment = async (req, res) => {
 // @access  Private
 export const verifyPayment = async (req, res) => {
   try {
-    const { tracker, plan, creditsPack, amount: paidAmount } = req.body;
+    const { tracker, plan } = req.body;
 
     if (!tracker) {
       return res.status(400).json({ success: false, message: 'Tracker token is required for verification.' });
@@ -93,92 +93,52 @@ export const verifyPayment = async (req, res) => {
       return res.status(404).json({ success: false, message: 'User not found.' });
     }
 
-    const isCreditsPurchase = Boolean(creditsPack);
     const invoiceId = `SP-${Date.now().toString().slice(-6)}-${Math.floor(1000 + Math.random() * 9000)}`;
 
     if (!user.billingHistory) {
       user.billingHistory = [];
     }
 
-    if (isCreditsPurchase) {
-      // Credits top-up purchase
-      const creditsToAdd = Number(creditsPack) || 100;
-      const amount = paidAmount ? Number(paidAmount) / 100 : (creditsToAdd >= 1000 ? 2999 : creditsToAdd >= 400 ? 1499 : 499);
+    // Plan upgrade (Premium / Annual)
+    const selectedPlan = plan || 'Premium';
+    let periodDays = 30;
+    let amount = 1499;
 
-      user.aiCredits = (user.aiCredits || 50) + creditsToAdd;
-
-      user.billingHistory.unshift({
-        planName: `${creditsToAdd} AI Credits Pack`,
-        amount,
-        paymentMethod: 'Easypaisa',
-        date: new Date(),
-        status: 'Paid',
-        invoiceId,
-      });
-
-      await user.save();
-
-      await Notification.create({
-        user: user._id,
-        title: 'Credits Added via Safepay',
-        message: `Successfully added ${creditsToAdd} AI Credits to your account via Safepay (Rs. ${amount.toLocaleString()}). Invoice: ${invoiceId}`,
-        type: 'subscription',
-        read: false,
-      });
-
-      return res.json({
-        success: true,
-        verified: true,
-        aiCredits: user.aiCredits,
-        billingHistory: user.billingHistory,
-        invoiceId,
-      });
-    } else {
-      // Plan upgrade (Premium / Annual)
-      const selectedPlan = plan || 'Premium';
-      let periodDays = 30;
-      let bonusCredits = 100;
-      let amount = 1499;
-
-      if (selectedPlan === 'Annual') {
-        periodDays = 365;
-        bonusCredits = 500;
-        amount = 14390;
-      }
-
-      user.subscriptionTier = selectedPlan;
-      user.subscriptionExpiresAt = new Date(Date.now() + periodDays * 24 * 60 * 60 * 1000);
-      user.aiCredits = (user.aiCredits || 50) + bonusCredits;
-
-      user.billingHistory.unshift({
-        planName: `${selectedPlan} Plan (${periodDays === 365 ? '1 Year' : '1 Month'})`,
-        amount,
-        paymentMethod: 'Easypaisa',
-        date: new Date(),
-        status: 'Paid',
-        invoiceId,
-      });
-
-      await user.save();
-
-      await Notification.create({
-        user: user._id,
-        title: 'Subscription Activated via Safepay',
-        message: `Your account was upgraded to ${selectedPlan} Plan via Safepay (Rs. ${amount.toLocaleString()}). Enjoy all premium features! Invoice: ${invoiceId}`,
-        type: 'subscription',
-        read: false,
-      });
-
-      return res.json({
-        success: true,
-        verified: true,
-        subscriptionTier: user.subscriptionTier,
-        subscriptionExpiresAt: user.subscriptionExpiresAt,
-        aiCredits: user.aiCredits,
-        billingHistory: user.billingHistory,
-        invoiceId,
-      });
+    if (selectedPlan === 'Annual') {
+      periodDays = 365;
+      amount = 14390;
     }
+
+    user.subscriptionTier = selectedPlan;
+    user.subscriptionExpiresAt = new Date(Date.now() + periodDays * 24 * 60 * 60 * 1000);
+
+    user.billingHistory.unshift({
+      planName: `${selectedPlan} Plan (${periodDays === 365 ? '1 Year' : '1 Month'})`,
+      amount,
+      paymentMethod: 'Easypaisa',
+      date: new Date(),
+      status: 'Paid',
+      invoiceId,
+    });
+
+    await user.save();
+
+    await Notification.create({
+      user: user._id,
+      title: 'Subscription Activated via Safepay',
+      message: `Your account was upgraded to ${selectedPlan} Plan via Safepay (Rs. ${amount.toLocaleString()}). Enjoy all premium features! Invoice: ${invoiceId}`,
+      type: 'subscription',
+      read: false,
+    });
+
+    return res.json({
+      success: true,
+      verified: true,
+      subscriptionTier: user.subscriptionTier,
+      subscriptionExpiresAt: user.subscriptionExpiresAt,
+      billingHistory: user.billingHistory,
+      invoiceId,
+    });
   } catch (error) {
     console.error('[Safepay] Verify payment error:', error);
     res.status(500).json({
@@ -225,7 +185,6 @@ export const safepayWebhook = async (req, res) => {
         if (user && user.subscriptionTier !== 'Premium' && user.subscriptionTier !== 'Annual') {
           user.subscriptionTier = metadata.plan || 'Premium';
           user.subscriptionExpiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
-          user.aiCredits = (user.aiCredits || 50) + 100;
           await user.save();
           console.log(`[Safepay Webhook] Upgraded user ${userId} to ${user.subscriptionTier}`);
         }

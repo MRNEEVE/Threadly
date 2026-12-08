@@ -43,9 +43,11 @@ class PredictRequest(BaseModel):
 
 class TrainRequest(BaseModel):
     userId: str = Field(..., description="MongoDB User ObjectId")
+    category: str = Field("all", description="Product category filter")
     mongoUri: Optional[str] = Field(None, description="Optional custom MongoDB URI")
 
 
+@app.get("/")
 @app.get("/health")
 def health_check():
     """Health check endpoint to verify ML microservice availability."""
@@ -86,8 +88,8 @@ def train_endpoint(req: TrainRequest):
     and artifact serialization for a business owner.
     """
     try:
-        logger.info(f"Received train request for user: {req.userId}")
-        result = train_user_model(user_id=req.userId, custom_uri=req.mongoUri)
+        logger.info(f"Received train request for user: {req.userId}, category: {req.category}")
+        result = train_user_model(user_id=req.userId, custom_uri=req.mongoUri, category=req.category)
         return result
     except Exception as e:
         logger.error(f"Training error for user {req.userId}: {e}", exc_info=True)
@@ -96,4 +98,4 @@ def train_endpoint(req: TrainRequest):
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run("main:app", host=HOST, port=PORT, reload=False)
+    uvicorn.run("api.main:app", host=HOST, port=PORT, reload=False)

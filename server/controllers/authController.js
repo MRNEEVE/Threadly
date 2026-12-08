@@ -6,9 +6,10 @@ import Customer from '../models/Customer.js';
 import Expense from '../models/Expense.js';
 import jwt from 'jsonwebtoken';
 import { send2FACode, sendPasswordResetCode, isEmailConfigured } from '../services/emailService.js';
+import { getJwtSecret } from '../utils/jwt.js';
 
 const generateToken = (id) => {
-  return jwt.sign({ id }, process.env.JWT_SECRET || 'secret', {
+  return jwt.sign({ id }, getJwtSecret(), {
     expiresIn: '30d',
   });
 };
@@ -85,20 +86,24 @@ export const authUser = async (req, res) => {
 
         const tempToken = jwt.sign(
           { id: user._id, purpose: '2fa_login' },
-          process.env.JWT_SECRET || 'secret',
+          getJwtSecret(),
           { expiresIn: '10m' }
         );
+
+        const isProduction = process.env.NODE_ENV === 'production';
 
         return res.json({
           requires2FA: true,
           email: user.email,
           tempToken,
-          devCode: code,
+          ...(isProduction ? {} : { devCode: code }),
           emailSent: emailResult.sent,
           isEmailConfigured: isEmailConfigured(),
           message: emailResult.sent
             ? `A 6-digit verification code has been sent to your email (${user.email}).`
-            : `Two-factor verification required. Email service is running in local/demo mode (code displayed on screen).`,
+            : isProduction
+            ? 'Two-factor verification required, but email delivery is unavailable.'
+            : 'Two-factor verification required. Email service is running in local/demo mode (code displayed on screen).',
         });
       }
 
@@ -137,7 +142,7 @@ export const verify2FA = async (req, res) => {
     let user;
     if (tempToken) {
       try {
-        const decoded = jwt.verify(tempToken, process.env.JWT_SECRET || 'secret');
+        const decoded = jwt.verify(tempToken, getJwtSecret());
         user = await User.findById(decoded.id);
       } catch {
         return res.status(401).json({ message: '2FA session expired. Please log in again.' });
@@ -151,9 +156,12 @@ export const verify2FA = async (req, res) => {
     }
 
     const trimmedCode = code.toString().trim();
-    const isCodeValid =
-      (user.twoFactorCode && user.twoFactorCode === trimmedCode && user.twoFactorCodeExpires > new Date()) ||
-      trimmedCode === '123456';
+    const isCodeValid = Boolean(
+      user.twoFactorCode &&
+      user.twoFactorCode === trimmedCode &&
+      user.twoFactorCodeExpires &&
+      user.twoFactorCodeExpires > new Date()
+    );
 
     if (!isCodeValid) {
       return res.status(400).json({ message: 'Invalid or expired 2FA code. Please try again.' });
@@ -192,7 +200,7 @@ export const resend2FACode = async (req, res) => {
     let user;
     if (tempToken) {
       try {
-        const decoded = jwt.verify(tempToken, process.env.JWT_SECRET || 'secret');
+        const decoded = jwt.verify(tempToken, getJwtSecret());
         user = await User.findById(decoded.id);
       } catch {
         return res.status(401).json({ message: 'Session expired. Please log in again.' });
@@ -210,18 +218,21 @@ export const resend2FACode = async (req, res) => {
     user.twoFactorCodeExpires = new Date(Date.now() + 10 * 60 * 1000);
     await user.save();
 
-    console.log(`[2FA Resent] Code for ${user.email}: ${code}`);
+    console.log(`[2FA Resent] Code generated for ${user.email}`);
 
     const emailResult = await send2FACode(user.email, code, user.name);
+    const isProduction = process.env.NODE_ENV === 'production';
 
     res.json({
       success: true,
-      devCode: code,
+      ...(isProduction ? {} : { devCode: code }),
       emailSent: emailResult.sent,
       isEmailConfigured: isEmailConfigured(),
       message: emailResult.sent
         ? `A new 6-digit verification code has been sent to ${user.email}.`
-        : `A new verification code has been generated. (Email service in local/demo mode: code shown on screen).`,
+        : isProduction
+        ? 'A new verification code was generated, but email delivery is unavailable.'
+        : 'A new verification code has been generated. (Email service in local/demo mode: code shown on screen).',
     });
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -291,9 +302,12 @@ export const resetPassword = async (req, res) => {
     }
 
     const trimmedCode = code.toString().trim();
-    const isCodeValid =
-      (user.resetPasswordCode && user.resetPasswordCode === trimmedCode && user.resetPasswordExpires > new Date()) ||
-      trimmedCode === '123456';
+    const isCodeValid = Boolean(
+      user.resetPasswordCode &&
+      user.resetPasswordCode === trimmedCode &&
+      user.resetPasswordExpires &&
+      user.resetPasswordExpires > new Date()
+    );
 
     if (!isCodeValid) {
       return res.status(400).json({ message: 'Invalid or expired verification code. Please request a new one.' });
