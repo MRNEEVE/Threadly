@@ -6,22 +6,26 @@ import {
   Receipt,
   X,
   CheckCircle2,
-  ShieldCheck,
   Wallet,
   Clock,
   Printer,
-  Lock
+  AlertCircle,
+  Loader2,
 } from 'lucide-react';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import { open } from '@kelviq/js-checkout';
 import { Card, CardContent } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { useAuth } from '../../context/AuthContext';
 import { authFetch } from '../../utils/api';
 import clsx from 'clsx';
 
+type ChargePeriod = 'MONTHLY' | 'YEARLY';
+
 interface BillingRecord {
   planName: string;
   amount: number;
+  currency?: string;
   paymentMethod: string;
   date: string;
   status: string;
@@ -43,21 +47,19 @@ export default function Subscription() {
     billingHistory: [],
   });
   const [_isLoading, setIsLoading] = useState(false);
-
-  // Modal State for Checkout (EasyPaisa Exclusive)
-  const [checkoutModalOpen, setCheckoutModalOpen] = useState(false);
-  const [selectedItem, setSelectedItem] = useState<{
-    name: string;
-    price: number;
-    period?: string;
-  } | null>(null);
-  const paymentMethod = 'EasyPaisa';
-  const [isProcessing, setIsProcessing] = useState(false);
-  const [checkoutSuccess, setCheckoutSuccess] = useState(false);
+  const [loadingChargePeriod, setLoadingChargePeriod] = useState<ChargePeriod | 'FREE' | null>(null);
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
+  const [checkoutSuccessMessage, setCheckoutSuccessMessage] = useState<string | null>(null);
+  const refreshTimersRef = useRef<number[]>([]);
 
   // Modal for Viewing Receipt
   const [receiptModalOpen, setReceiptModalOpen] = useState(false);
   const [selectedReceipt, setSelectedReceipt] = useState<BillingRecord | null>(null);
+
+  const formatAmount = (rec: BillingRecord) => {
+    const isUsd = rec.currency === 'USD' || rec.paymentMethod?.toLowerCase().includes('kelviq');
+    return isUsd ? `$${rec.amount.toLocaleString()}` : `Rs. ${rec.amount.toLocaleString()}`;
+  };
 
   // Fetch subscription info from backend
   const fetchSubscription = async () => {
@@ -80,65 +82,108 @@ export default function Subscription() {
 
   useEffect(() => {
     fetchSubscription();
+    return () => {
+      refreshTimersRef.current.forEach((id) => window.clearTimeout(id));
+    };
   }, []);
 
   const currentTier = subData.subscriptionTier || user?.subscriptionTier || 'Free';
 
-  // Handle plan purchase or upgrade
-  const handleOpenCheckout = (
-    name: string,
-    price: number,
-    period?: string
-  ) => {
-    setSelectedItem({ name, price, period });
-    setCheckoutSuccess(false);
-    setCheckoutModalOpen(true);
+  const handleKelviqCheckout = async (chargePeriod: ChargePeriod) => {
+    setCheckoutError(null);
+    setCheckoutSuccessMessage(null);
+
+    if (!user?._id) {
+      setCheckoutError('Please sign in again before starting checkout.');
+      return;
+    }
+
+    setLoadingChargePeriod(chargePeriod);
+
+    try {
+      const res = await authFetch('/api/create-checkout', {
+        method: 'POST',
+        body: JSON.stringify({
+          chargePeriod,
+          userId: user._id,
+        }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok || !data?.checkoutUrl) {
+        setCheckoutError(data?.message || 'Unable to start checkout. Please try again shortly.');
+        return;
+      }
+
+      open({
+        url: data.checkoutUrl,
+        onSuccess: () => {
+          setCheckoutSuccessMessage(
+            'Payment completed! Your subscription is activating and will reflect shortly.'
+          );
+          fetchSubscription();
+          window.dispatchEvent(new CustomEvent('notifications:refresh'));
+
+          // Poll briefly so webhook database update reflects cleanly in UI
+          refreshTimersRef.current.forEach((id) => window.clearTimeout(id));
+          refreshTimersRef.current = [
+            window.setTimeout(() => {
+              fetchSubscription();
+              window.dispatchEvent(new CustomEvent('notifications:refresh'));
+            }, 1500),
+            window.setTimeout(() => {
+              fetchSubscription();
+              window.dispatchEvent(new CustomEvent('notifications:refresh'));
+            }, 4000),
+          ];
+        },
+        onError: (err) => {
+          setCheckoutError(err?.message || 'Checkout could not be completed. Please try again.');
+        },
+      });
+    } catch (err: any) {
+      console.error('[Kelviq] Checkout error:', err);
+      setCheckoutError(err?.message || 'Network error while initializing checkout. Please try again.');
+    } finally {
+      setLoadingChargePeriod(null);
+    }
   };
 
-  // Unified checkout handler — EasyPaisa mobile wallet
-  const handleCheckout = async () => {
-    if (!selectedItem) return;
-    setIsProcessing(true);
+  const handleSwitchToFree = async () => {
+    setCheckoutError(null);
+    setCheckoutSuccessMessage(null);
+    setLoadingChargePeriod('FREE');
 
     try {
       const res = await authFetch('/api/subscription/upgrade', {
         method: 'POST',
-        body: JSON.stringify({
-          plan: selectedItem.name,
-          paymentMethod,
-        }),
+        body: JSON.stringify({ plan: 'Free' }),
       });
+      const data = await res.json().catch(() => ({}));
 
-      const data = await res.json();
-      if (res.ok) {
-        setSubData((prev) => ({
-          ...prev,
-          subscriptionTier: data.subscriptionTier || prev.subscriptionTier,
-          subscriptionExpiresAt: data.subscriptionExpiresAt,
-          billingHistory: data.billingHistory || prev.billingHistory,
-        }));
-
-        if (data.subscriptionTier && user) {
-          updateUser({ subscriptionTier: data.subscriptionTier });
-        }
-
-        setCheckoutSuccess(true);
-        setTimeout(() => {
-          setCheckoutModalOpen(false);
-          setCheckoutSuccess(false);
-          window.dispatchEvent(new CustomEvent('notifications:refresh'));
-        }, 2000);
-      } else {
-        alert(data.message || 'Payment failed');
+      if (!res.ok) {
+        setCheckoutError(data?.message || 'Failed to switch to the Free plan.');
+        return;
       }
+
+      setSubData((prev) => ({
+        ...prev,
+        subscriptionTier: data.subscriptionTier || 'Free',
+        subscriptionExpiresAt: data.subscriptionExpiresAt,
+        billingHistory: data.billingHistory || prev.billingHistory,
+      }));
+      if (user) {
+        updateUser({ subscriptionTier: data.subscriptionTier || 'Free' });
+      }
+      setCheckoutSuccessMessage('Your subscription has been switched to the Free plan.');
+      window.dispatchEvent(new CustomEvent('notifications:refresh'));
     } catch (err: any) {
-      console.error('[EasyPaisa] Checkout error:', err);
-      alert(err.message || 'Network error processing EasyPaisa payment.');
+      setCheckoutError(err?.message || 'Network error while updating your plan.');
     } finally {
-      setIsProcessing(false);
+      setLoadingChargePeriod(null);
     }
   };
-
 
   const plans = [
     {
@@ -146,35 +191,38 @@ export default function Subscription() {
       icon: <Gift className="w-6 h-6 text-brand-800" />,
       description: 'Basic features to get started',
       price: 0,
-      priceFormatted: 'Rs. 0',
+      priceFormatted: '$0',
       period: '/ month',
       features: ['Up to 50 products', 'Basic reports', 'Standard support'],
       cta: 'Free Plan',
       isPopular: false,
+      chargePeriod: null as ChargePeriod | null,
     },
     {
       name: 'Premium',
       icon: <Crown className="w-6 h-6 text-orange-500" />,
       description: 'Advanced analytics & features',
-      price: 1499,
-      priceFormatted: 'Rs. 1,499',
+      price: 5,
+      priceFormatted: '$5',
       period: '/ month',
       features: ['Unlimited products', 'Advanced analytics', 'Priority support', 'Export reports & bills'],
       cta: 'Upgrade to Premium',
       isPopular: true,
+      chargePeriod: 'MONTHLY' as ChargePeriod,
     },
     {
       name: 'Annual',
       icon: <Zap className="w-6 h-6 text-red-500" />,
       description: 'Best value for growing businesses',
-      price: 14390,
-      priceFormatted: 'Rs. 14,390',
+      price: 52,
+      priceFormatted: '$52',
       period: '/ year',
-      subPrice: '(Rs. 1,199 / month)',
-      features: ['All Premium features', '2 months completely free', 'Dedicated manager', 'Early access to features'],
+      subPrice: '($4.33 / month)',
+      features: ['All Premium features', '2 months discounted', 'Dedicated manager', 'Early access to features'],
       cta: 'Upgrade to Annual',
       isPopular: false,
-      badge: 'Save 20%',
+      badge: 'Save 13%',
+      chargePeriod: 'YEARLY' as ChargePeriod,
     },
   ];
 
@@ -256,12 +304,48 @@ export default function Subscription() {
         </button>
       </div>
 
+      {/* Error / Success Feedback */}
+      {checkoutError && (
+        <div className="flex items-start justify-between gap-3 p-4 rounded-xl bg-red-50 border border-red-200 text-red-800 text-sm">
+          <div className="flex items-start gap-2.5">
+            <AlertCircle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
+            <span>{checkoutError}</span>
+          </div>
+          <button
+            onClick={() => setCheckoutError(null)}
+            className="text-red-500 hover:text-red-700 cursor-pointer p-0.5"
+            aria-label="Dismiss error"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {checkoutSuccessMessage && (
+        <div className="flex items-start justify-between gap-3 p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm">
+          <div className="flex items-start gap-2.5">
+            <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+            <span>{checkoutSuccessMessage}</span>
+          </div>
+          <button
+            onClick={() => setCheckoutSuccessMessage(null)}
+            className="text-emerald-600 hover:text-emerald-800 cursor-pointer p-0.5"
+            aria-label="Dismiss message"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       {/* TAB 1: SUBSCRIPTION PLANS */}
       {activeTab === 'plans' && (
         <div className="space-y-8">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {plans.map((plan) => {
               const isCurrent = currentTier.toLowerCase() === plan.name.toLowerCase();
+              const isThisLoading =
+                (plan.chargePeriod !== null && loadingChargePeriod === plan.chargePeriod) ||
+                (plan.name === 'Free' && loadingChargePeriod === 'FREE');
 
               return (
                 <Card
@@ -336,10 +420,24 @@ export default function Subscription() {
                     ) : (
                       <Button
                         variant={plan.isPopular ? 'primary' : 'outline'}
-                        className="w-full font-semibold cursor-pointer"
-                        onClick={() => handleOpenCheckout(plan.name, plan.price, plan.period)}
+                        className="w-full font-semibold cursor-pointer flex items-center justify-center gap-2"
+                        disabled={loadingChargePeriod !== null}
+                        onClick={() => {
+                          if (plan.chargePeriod) {
+                            handleKelviqCheckout(plan.chargePeriod);
+                          } else {
+                            handleSwitchToFree();
+                          }
+                        }}
                       >
-                        {plan.cta}
+                        {isThisLoading ? (
+                          <>
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                            {plan.chargePeriod ? 'Opening Checkout...' : 'Updating Plan...'}
+                          </>
+                        ) : (
+                          plan.cta
+                        )}
                       </Button>
                     )}
                   </CardContent>
@@ -370,10 +468,26 @@ export default function Subscription() {
             </div>
             <Button
               variant="white"
-              onClick={() => handleOpenCheckout('Premium', 1499, '/ month')}
-              className="z-10 bg-white text-gray-900 hover:bg-gray-100 shrink-0 px-8 py-3 font-bold cursor-pointer shadow-md text-sm"
+              disabled={loadingChargePeriod !== null}
+              onClick={() => {
+                if (currentTier === 'Free') {
+                  handleKelviqCheckout('MONTHLY');
+                } else {
+                  setActiveTab('billing');
+                }
+              }}
+              className="z-10 bg-white text-gray-900 hover:bg-gray-100 shrink-0 px-8 py-3 font-bold cursor-pointer shadow-md text-sm flex items-center gap-2"
             >
-              {currentTier === 'Free' ? 'Upgrade to Premium Now' : 'Manage Subscription'}
+              {currentTier === 'Free' && loadingChargePeriod === 'MONTHLY' ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Opening Checkout...
+                </>
+              ) : currentTier === 'Free' ? (
+                'Upgrade to Premium Now'
+              ) : (
+                'Manage Subscription'
+              )}
             </Button>
           </div>
         </div>
@@ -431,7 +545,7 @@ export default function Subscription() {
                             </span>
                           </td>
                           <td className="px-6 py-4 text-right font-bold text-gray-900">
-                            Rs. {rec.amount.toLocaleString()}
+                            {formatAmount(rec)}
                           </td>
                           <td className="px-6 py-4 text-center">
                             <span className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs px-2 py-0.5 rounded-full font-semibold">
@@ -466,116 +580,6 @@ export default function Subscription() {
               </div>
             </CardContent>
           </Card>
-        </div>
-      )}
-
-      {/* CHECKOUT / PAYMENT MODAL */}
-      {checkoutModalOpen && selectedItem && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-xs flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full overflow-hidden shadow-2xl border border-gray-100 animate-in fade-in zoom-in-95 duration-200">
-            {/* Modal Header — Dark green with CHECKOUT / Plan name */}
-            <div className="px-6 py-5 bg-brand-900 text-white flex items-center justify-between">
-              <div>
-                <span className="text-[11px] uppercase tracking-[0.15em] text-brand-200 font-bold">Checkout</span>
-                <h3 className="text-xl font-bold text-white mt-0.5">{selectedItem.name}</h3>
-              </div>
-              <button
-                onClick={() => setCheckoutModalOpen(false)}
-                className="p-1.5 rounded-full hover:bg-white/10 text-white/80 hover:text-white transition-colors cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Modal Body */}
-            <div className="p-6 space-y-5">
-              {checkoutSuccess ? (
-                <div className="text-center py-8 space-y-3">
-                  <div className="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto animate-bounce">
-                    <CheckCircle2 className="w-10 h-10" />
-                  </div>
-                  <h4 className="text-xl font-bold text-gray-900">Payment Successful!</h4>
-                  <p className="text-sm text-gray-600">Your account has been upgraded and benefits are immediately active.</p>
-                </div>
-              ) : (
-                <>
-                  {/* Amount Box */}
-                  <div className="p-4 bg-gray-50 rounded-xl border border-gray-200 flex items-center justify-between">
-                    <div>
-                      <p className="text-xs text-gray-500 font-medium">Total Amount Due</p>
-                      <p className="text-2xl font-black text-gray-900 tracking-tight">Rs. {selectedItem.price.toLocaleString()}</p>
-                    </div>
-                    <div className="text-right">
-                      <span className="text-sm font-medium text-gray-500">
-                        {selectedItem.period || '/ one-time'}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Payment Method — EasyPaisa Sole Gateway */}
-                  <div>
-                    <label className="block text-[11px] font-bold text-gray-700 uppercase tracking-[0.12em] mb-2.5">
-                      Payment Method
-                    </label>
-                    <div className="flex items-center gap-3 p-3.5 bg-emerald-50/70 border-2 border-emerald-600 rounded-2xl shadow-xs">
-                      <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
-                        <Wallet className="w-5 h-5" />
-                      </div>
-                      <div className="flex-1">
-                        <div className="flex items-center justify-between">
-                          <h4 className="text-xs font-extrabold text-gray-900">EasyPaisa Mobile Wallet & QR</h4>
-                          <span className="text-[10px] font-bold text-emerald-800 bg-emerald-200/80 px-2 py-0.5 rounded-full">
-                            Official Method
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-gray-600 mt-0.5">
-                          Instant subscription activation via EasyPaisa mobile account
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* EasyPaisa Wallet Information */}
-                  <div className="p-3 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-700 flex items-center gap-2">
-                    <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span>Secure mobile checkout via official EasyPaisa wallet.</span>
-                  </div>
-
-                  {/* Main Action Button */}
-                  <div className="pt-1">
-                    <button
-                      onClick={handleCheckout}
-                      disabled={isProcessing}
-                      className={clsx(
-                        "w-full py-3.5 rounded-xl text-sm font-bold flex items-center justify-center gap-2 cursor-pointer shadow-md transition-all",
-                        "bg-brand-900 hover:bg-brand-950 text-white",
-                        isProcessing && "opacity-70 cursor-not-allowed"
-                      )}
-                    >
-                      {isProcessing ? (
-                        <>
-                          <svg className="animate-spin w-4 h-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-                          </svg>
-                          Processing Payment...
-                        </>
-                      ) : (
-                        <>
-                          <Lock className="w-4 h-4" />
-                          Pay Rs. {selectedItem.price.toLocaleString()} via EasyPaisa
-                        </>
-                      )}
-                    </button>
-                    <p className="text-center text-[11px] text-gray-400 mt-2.5 flex items-center justify-center gap-1">
-                      <Lock className="w-3 h-3 text-emerald-500" />
-                      256-bit encrypted secure checkout. Instant activation.
-                    </p>
-                  </div>
-                </>
-              )}
-            </div>
-          </div>
         </div>
       )}
 
@@ -615,7 +619,7 @@ export default function Subscription() {
               </div>
               <div className="flex justify-between py-2 text-sm font-bold border-t border-gray-200 mt-2">
                 <span>Total Paid</span>
-                <span className="text-brand-800">Rs. {selectedReceipt.amount.toLocaleString()}</span>
+                <span className="text-brand-800">{formatAmount(selectedReceipt)}</span>
               </div>
             </div>
 

@@ -31,6 +31,7 @@ const userSchema = new mongoose.Schema(
       {
         planName: { type: String, required: true },
         amount: { type: Number, required: true },
+        currency: { type: String, default: 'PKR' },
         paymentMethod: { type: String, default: 'Easypaisa' },
         date: { type: Date, default: Date.now },
         status: { type: String, default: 'Paid' },
