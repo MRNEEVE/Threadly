@@ -1,18 +1,75 @@
-import { useNavigate } from 'react-router-dom';
-import { Store, DollarSign, Tag, Camera } from 'lucide-react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { Store, DollarSign, Tag, Camera, Shirt } from 'lucide-react';
 import { useState } from 'react';
+import clsx from 'clsx';
 import Logo from '../../components/ui/Logo';
 import { Button } from '../../components/ui/Button';
 import { useAuth } from '../../context/AuthContext';
+import {
+  OUTFIT_GENDER_OPTIONS,
+  getCategoriesForOutfitGender,
+  resolveCategoryForGenderSwitch,
+  type OutfitGender,
+} from '../../constants/categories';
+
+interface RegistrationOutfitState {
+  outfitGender?: OutfitGender;
+  selectedCategory?: string;
+}
+
+function getInitialOutfitPrefs(state: RegistrationOutfitState | null): {
+  gender: OutfitGender;
+  category: string;
+} {
+  let gender: OutfitGender = 'MEN';
+  let category = '';
+
+  if (state?.outfitGender) {
+    gender = state.outfitGender;
+    category = state.selectedCategory || '';
+  } else {
+    try {
+      const saved = localStorage.getItem('threadly_registration_outfit');
+      if (saved) {
+        const parsed = JSON.parse(saved) as RegistrationOutfitState;
+        if (parsed.outfitGender) {
+          gender = parsed.outfitGender;
+          category = parsed.selectedCategory || '';
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  const valid = getCategoriesForOutfitGender(gender);
+  return {
+    gender,
+    category: valid.includes(category) ? category : valid[0] || '',
+  };
+}
 
 export default function SetupBusiness() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { user } = useAuth();
+  const initialPrefs = getInitialOutfitPrefs(location.state as RegistrationOutfitState | null);
+
   const [storeName, setStoreName] = useState('');
   const [currency, setCurrency] = useState('PKR');
-  const [category, setCategory] = useState("Men's Wear");
+  const [outfitGender, setOutfitGender] = useState<OutfitGender>(initialPrefs.gender);
+  const [category, setCategory] = useState(initialPrefs.category);
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+
+  const availableCategories = getCategoriesForOutfitGender(outfitGender);
+
+  const handleGenderChange = (nextGender: OutfitGender) => {
+    setCategory((prevCategory) =>
+      resolveCategoryForGenderSwitch(outfitGender, nextGender, prevCategory)
+    );
+    setOutfitGender(nextGender);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -22,6 +79,14 @@ export default function SetupBusiness() {
       setError('Please enter your store name');
       return;
     }
+
+    if (!category || !availableCategories.includes(category)) {
+      setError('Please select a valid category for the chosen outfit type');
+      return;
+    }
+
+    const genderLabel =
+      OUTFIT_GENDER_OPTIONS.find((opt) => opt.value === outfitGender)?.label || outfitGender;
 
     setIsLoading(true);
     try {
@@ -33,13 +98,18 @@ export default function SetupBusiness() {
         },
         body: JSON.stringify({
           businessName: storeName,
-          businessType: category,
+          businessType: `${genderLabel} - ${category}`,
           city: 'Pakistan',
           currency,
         }),
       });
 
       if (res.ok) {
+        try {
+          localStorage.removeItem('threadly_registration_outfit');
+        } catch {
+          // ignore
+        }
         navigate('/dashboard');
       } else {
         const data = await res.json();
@@ -120,20 +190,56 @@ export default function SetupBusiness() {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Primary Category</label>
+              <label className="block text-sm font-medium text-gray-700 mb-1.5">
+                <span className="inline-flex items-center gap-1.5">
+                  <Shirt className="h-4 w-4 text-gray-400" />
+                  Outfit Type
+                </span>
+              </label>
+              <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Outfit Type">
+                {OUTFIT_GENDER_OPTIONS.map((option) => {
+                  const isSelected = outfitGender === option.value;
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      role="radio"
+                      aria-checked={isSelected}
+                      onClick={() => handleGenderChange(option.value)}
+                      className={clsx(
+                        'px-2.5 py-2.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer text-center',
+                        isSelected
+                          ? 'bg-brand-800 text-white border-brand-800 shadow-xs'
+                          : 'bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100'
+                      )}
+                    >
+                      {option.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="setup-category" className="block text-sm font-medium text-gray-700 mb-1">
+                Primary Category
+              </label>
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
                   <Tag className="h-5 w-5 text-gray-400" />
                 </div>
                 <select
+                  id="setup-category"
                   value={category}
                   onChange={(e) => setCategory(e.target.value)}
                   className="block w-full pl-11 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm text-gray-900 focus:bg-white focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 transition-all"
                 >
-                  <option value="Men's Wear">Men's Wear</option>
-                  <option value="Women's Wear">Women's Wear</option>
-                  <option value="Kids Clothing">Kids Clothing</option>
-                  <option value="Unisex / All">Unisex / All</option>
+                  <option value="">Select a category...</option>
+                  {availableCategories.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
                 </select>
               </div>
             </div>

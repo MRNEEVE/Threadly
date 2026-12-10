@@ -1,9 +1,16 @@
 import { Link, useNavigate } from 'react-router-dom';
-import { User, Mail, Lock } from 'lucide-react';
+import { User, Mail, Lock, Tag, Shirt } from 'lucide-react';
 import { useState } from 'react';
+import clsx from 'clsx';
 import Logo from '../../components/ui/Logo';
 import { Button } from '../../components/ui/Button';
 import { useAuth } from '../../context/AuthContext';
+import {
+  OUTFIT_GENDER_OPTIONS,
+  getCategoriesForOutfitGender,
+  resolveCategoryForGenderSwitch,
+  type OutfitGender,
+} from '../../constants/categories';
 
 export default function CreateAccount() {
   const navigate = useNavigate();
@@ -11,8 +18,19 @@ export default function CreateAccount() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [outfitGender, setOutfitGender] = useState<OutfitGender | ''>('');
+  const [selectedCategory, setSelectedCategory] = useState('');
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+
+  const availableCategories = getCategoriesForOutfitGender(outfitGender);
+
+  const handleGenderChange = (nextGender: OutfitGender) => {
+    setSelectedCategory((prevCategory) =>
+      resolveCategoryForGenderSwitch(outfitGender, nextGender, prevCategory)
+    );
+    setOutfitGender(nextGender);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -28,12 +46,32 @@ export default function CreateAccount() {
       return;
     }
 
+    if (!outfitGender) {
+      setError('Please select an outfit type');
+      return;
+    }
+
+    if (!selectedCategory || !availableCategories.includes(selectedCategory)) {
+      setError('Please select a valid store category for the chosen outfit type');
+      return;
+    }
+
     setIsLoading(true);
     const result = await register(name, email, password);
     setIsLoading(false);
 
     if (result.success) {
-      navigate('/setup');
+      try {
+        localStorage.setItem(
+          'threadly_registration_outfit',
+          JSON.stringify({ outfitGender, selectedCategory })
+        );
+      } catch {
+        // ignore storage errors
+      }
+      navigate('/setup', {
+        state: { outfitGender, selectedCategory },
+      });
     } else {
       setError(result.message || 'Registration failed');
     }
@@ -109,6 +147,69 @@ export default function CreateAccount() {
                   className="block w-full pl-11 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm text-gray-900 placeholder-gray-400 focus:bg-white focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 transition-all"
                   placeholder="••••••••"
                 />
+              </div>
+            </div>
+
+            {/* Outfit Gender / Type Selector */}
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1.5">
+                <span className="inline-flex items-center gap-1.5">
+                  <Shirt className="h-4 w-4 text-gray-400" />
+                  Outfit Type
+                </span>
+              </label>
+              <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Outfit Type">
+                {OUTFIT_GENDER_OPTIONS.map((option) => {
+                  const isSelected = outfitGender === option.value;
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      role="radio"
+                      aria-checked={isSelected}
+                      onClick={() => handleGenderChange(option.value)}
+                      className={clsx(
+                        'px-2.5 py-2.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer text-center',
+                        isSelected
+                          ? 'bg-brand-800 text-white border-brand-800 shadow-xs'
+                          : 'bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100'
+                      )}
+                    >
+                      {option.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Dynamic Clothing Category Dropdown */}
+            <div>
+              <label htmlFor="registration-category" className="block text-sm font-medium text-gray-700 mb-1">
+                Primary Store Category
+              </label>
+              <div className="relative">
+                <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+                  <Tag className="h-5 w-5 text-gray-400" />
+                </div>
+                <select
+                  id="registration-category"
+                  value={selectedCategory}
+                  onChange={(e) => setSelectedCategory(e.target.value)}
+                  disabled={!outfitGender}
+                  className={clsx(
+                    'block w-full pl-11 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm text-gray-900 focus:bg-white focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 transition-all',
+                    !outfitGender && 'opacity-60 cursor-not-allowed'
+                  )}
+                >
+                  <option value="">
+                    {outfitGender ? 'Select a category...' : 'Select an outfit type first'}
+                  </option>
+                  {availableCategories.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
 
