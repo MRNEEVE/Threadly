@@ -99,6 +99,7 @@ export default function SetupBusiness() {
         body: JSON.stringify({
           businessName: storeName,
           businessType: `${genderLabel} - ${category}`,
+          outfitGender,
           city: 'Pakistan',
           currency,
         }),

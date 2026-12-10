@@ -17,19 +17,23 @@ import {
 } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { authFetch } from '../../utils/api';
-import { PRODUCT_CATEGORIES } from '../../constants/categories';
+import {
+  getCategoriesForOutfitGender,
+  inferOutfitGenderFromBusiness,
+  type OutfitGender,
+} from '../../constants/categories';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import clsx from 'clsx';
 
 const stockStatusFilters = ['All', 'In Stock', 'Low Stock', 'Out of Stock'];
-const filters = [...stockStatusFilters, ...PRODUCT_CATEGORIES];
 
 export default function Inventory() {
   const { compactMode } = useTheme();
   const { t } = useLanguage();
 
   const [inventoryItems, setInventoryItems] = useState<any[]>([]);
+  const [outfitGender, setOutfitGender] = useState<OutfitGender>('UNISEX');
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState('All');
@@ -85,7 +89,23 @@ export default function Inventory() {
 
   useEffect(() => {
     fetchInventory();
+    authFetch('/api/business')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data) setOutfitGender(inferOutfitGenderFromBusiness(data));
+      })
+      .catch(() => {});
   }, []);
+
+  const genderCategories = getCategoriesForOutfitGender(outfitGender);
+  const existingExtraCategories = Array.from(
+    new Set(
+      inventoryItems
+        .map((item) => item.category)
+        .filter((c): c is string => Boolean(c) && !genderCategories.includes(c))
+    )
+  );
+  const filters = [...stockStatusFilters, ...genderCategories, ...existingExtraCategories];
 
   const openStockModal = (item: any) => {
     setSelectedProduct(item);

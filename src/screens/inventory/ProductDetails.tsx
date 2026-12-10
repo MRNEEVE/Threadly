@@ -4,13 +4,20 @@ import { useState, useRef, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { authFetch } from '../../utils/api';
-import { PRODUCT_CATEGORIES } from '../../constants/categories';
+import {
+  OUTFIT_GENDER_OPTIONS,
+  getCategoriesForOutfitGender,
+  inferOutfitGenderFromBusiness,
+  resolveCategoryForGenderSwitch,
+  type OutfitGender,
+} from '../../constants/categories';
 
 export default function ProductDetails() {
   const { id } = useParams();
   const navigate = useNavigate();
   const [productId, setProductId] = useState('');
   const [name, setName] = useState('');
+  const [outfitGender, setOutfitGender] = useState<OutfitGender>('UNISEX');
   const [category, setCategory] = useState('');
   const [price, setPrice] = useState(0);
   const [costPrice, setCostPrice] = useState(0);
@@ -22,12 +29,28 @@ export default function ProductDetails() {
   const [images, setImages] = useState<string[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const availableCategories = getCategoriesForOutfitGender(outfitGender);
+
+  const handleOutfitGenderChange = (nextGender: OutfitGender) => {
+    setCategory((prev) => resolveCategoryForGenderSwitch(outfitGender, nextGender, prev));
+    setOutfitGender(nextGender);
+  };
+
   useEffect(() => {
-    const fetchProduct = async () => {
+    const fetchProductAndBusiness = async () => {
       try {
-        const res = await authFetch(`/api/products/${id}`);
-        if (res.ok) {
-          const data = await res.json();
+        const [prodRes, bizRes] = await Promise.all([
+          authFetch(`/api/products/${id}`),
+          authFetch('/api/business'),
+        ]);
+
+        if (bizRes.ok) {
+          const bizData = await bizRes.json();
+          setOutfitGender(inferOutfitGenderFromBusiness(bizData));
+        }
+
+        if (prodRes.ok) {
+          const data = await prodRes.json();
           setProductId(data.productId || '');
           setName(data.name || '');
           setCategory(data.category || '');
@@ -48,7 +71,7 @@ export default function ProductDetails() {
       }
     };
     if (id) {
-      fetchProduct();
+      fetchProductAndBusiness();
     }
   }, [id]);
 
@@ -160,8 +183,21 @@ export default function ProductDetails() {
               </div>
             </div>
 
-            {/* Category & Pricing Row */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+            {/* Outfit Type & Category Row */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Outfit Type</label>
+                <select
+                  value={outfitGender}
+                  onChange={(e) => handleOutfitGenderChange(e.target.value as OutfitGender)}
+                  className="w-full px-4 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
+                >
+                  {OUTFIT_GENDER_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>{opt.label}</option>
+                  ))}
+                </select>
+              </div>
+
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Category</label>
                 <select 
@@ -170,14 +206,18 @@ export default function ProductDetails() {
                   className="w-full px-4 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
                 >
                   <option value="">Select Category</option>
-                  {PRODUCT_CATEGORIES.map((cat) => (
+                  {availableCategories.map((cat) => (
                     <option key={cat} value={cat}>{cat}</option>
                   ))}
-                  {category && !PRODUCT_CATEGORIES.includes(category as any) && (
+                  {category && !availableCategories.includes(category) && (
                     <option value={category}>{category}</option>
                   )}
                 </select>
               </div>
+            </div>
+
+            {/* Pricing & Stock Row */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
 
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Price (Rs)</label>

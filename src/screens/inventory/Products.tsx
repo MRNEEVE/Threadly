@@ -3,16 +3,19 @@ import { useState, useEffect } from 'react';
 import { Search, Plus, Edit2, Trash2, Shirt, LayoutGrid, List, Package } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { authFetch } from '../../utils/api';
-import { PRODUCT_CATEGORIES } from '../../constants/categories';
+import {
+  getCategoriesForOutfitGender,
+  inferOutfitGenderFromBusiness,
+  type OutfitGender,
+} from '../../constants/categories';
 import { useLanguage } from '../../context/LanguageContext';
 import clsx from 'clsx';
-
-const filters = ['All', ...PRODUCT_CATEGORIES];
 
 export default function Products() {
   const navigate = useNavigate();
   const { t } = useLanguage();
   const [productsList, setProductsList] = useState<any[]>([]);
+  const [outfitGender, setOutfitGender] = useState<OutfitGender>('UNISEX');
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState('All');
@@ -23,10 +26,17 @@ export default function Products() {
   const fetchProducts = async () => {
     try {
       setLoading(true);
-      const response = await authFetch('/api/products');
-      const data = await response.json();
+      const [prodRes, bizRes] = await Promise.all([
+        authFetch('/api/products'),
+        authFetch('/api/business'),
+      ]);
+      const data = await prodRes.json();
       if (Array.isArray(data)) {
         setProductsList(data);
+      }
+      if (bizRes.ok) {
+        const bizData = await bizRes.json();
+        setOutfitGender(inferOutfitGenderFromBusiness(bizData));
       }
     } catch (error) {
       console.error('Failed to fetch products', error);
@@ -34,6 +44,16 @@ export default function Products() {
       setLoading(false);
     }
   };
+
+  const genderCategories = getCategoriesForOutfitGender(outfitGender);
+  const existingExtraCategories = Array.from(
+    new Set(
+      productsList
+        .map((p) => p.category)
+        .filter((c): c is string => Boolean(c) && !genderCategories.includes(c))
+    )
+  );
+  const filters = ['All', ...genderCategories, ...existingExtraCategories];
 
   useEffect(() => {
     fetchProducts();

@@ -23,6 +23,11 @@ import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { authFetch } from '../../utils/api';
+import {
+  OUTFIT_GENDER_OPTIONS,
+  inferOutfitGenderFromBusiness,
+  type OutfitGender,
+} from '../../constants/categories';
 import { useNavigate } from 'react-router-dom';
 import clsx from 'clsx';
 
@@ -140,6 +145,7 @@ export default function Settings() {
   // ----------------------------------------------------
   const [businessName, setBusinessName] = useState('');
   const [businessType, setBusinessType] = useState('Retail Clothing');
+  const [outfitGender, setOutfitGender] = useState<OutfitGender>('UNISEX');
   const [city, setCity] = useState('');
   const [currency, setCurrency] = useState('PKR');
   const [businessPhone, setBusinessPhone] = useState('');
@@ -157,6 +163,7 @@ export default function Settings() {
           const data = await res.json();
           setBusinessName(data.businessName || '');
           setBusinessType(data.businessType || 'Retail Clothing');
+          setOutfitGender(inferOutfitGenderFromBusiness(data));
           setCity(data.city || '');
           setCurrency(data.currency || 'PKR');
           setBusinessPhone(data.phone || '');
@@ -187,6 +194,7 @@ export default function Settings() {
         body: JSON.stringify({
           businessName: businessName.trim(),
           businessType,
+          outfitGender,
           city: city.trim(),
           currency,
           phone: businessPhone.trim(),
@@ -738,6 +746,21 @@ export default function Settings() {
                       <option value="Wholesale & Distribution">Wholesale & Distribution</option>
                       <option value="Online Store">E-Commerce / Online Store</option>
                       <option value="Custom Tailoring">Custom Tailoring & Fabrics</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Outfit Collection / Gender</label>
+                    <select
+                      value={outfitGender}
+                      onChange={(e) => setOutfitGender(e.target.value as OutfitGender)}
+                      className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 text-gray-900"
+                    >
+                      {OUTFIT_GENDER_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
                     </select>
                   </div>
 

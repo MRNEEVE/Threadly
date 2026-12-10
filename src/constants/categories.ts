@@ -87,3 +87,21 @@ export function resolveCategoryForGenderSwitch(
   }
   return currentCategory;
 }
+
+export function inferOutfitGenderFromBusiness(
+  business?: { outfitGender?: string | null; businessType?: string | null } | null
+): OutfitGender {
+  const explicit = String(business?.outfitGender || '').toUpperCase();
+  if (explicit === 'MEN' || explicit === 'WOMEN' || explicit === 'UNISEX') {
+    return explicit;
+  }
+
+  const normalizedType = String(business?.businessType || '').toLowerCase();
+  if (normalizedType.includes('women') || normalizedType.includes('female')) {
+    return 'WOMEN';
+  }
+  if (normalizedType.includes('men') || normalizedType.includes('male')) {
+    return 'MEN';
+  }
+  return 'UNISEX';
+}

@@ -1,5 +1,21 @@
 import Business from '../models/Business.js';
 
+const VALID_OUTFIT_GENDERS = new Set(['MEN', 'WOMEN', 'UNISEX']);
+
+function resolveOutfitGender(explicitGender, businessType) {
+  if (explicitGender && VALID_OUTFIT_GENDERS.has(String(explicitGender).toUpperCase())) {
+    return String(explicitGender).toUpperCase();
+  }
+  const normalized = String(businessType || '').toLowerCase();
+  if (normalized.includes('women') || normalized.includes('female')) {
+    return 'WOMEN';
+  }
+  if (normalized.includes('men') || normalized.includes('male')) {
+    return 'MEN';
+  }
+  return 'UNISEX';
+}
+
 // @desc    Get business profile
 // @route   GET /api/business
 // @access  Private
@@ -7,11 +23,16 @@ export const getBusiness = async (req, res) => {
   try {
     const business = await Business.findOne({ user: req.user._id });
     if (business) {
-      res.json(business);
+      const obj = business.toObject();
+      if (!obj.outfitGender) {
+        obj.outfitGender = resolveOutfitGender(null, obj.businessType);
+      }
+      res.json(obj);
     } else {
       res.json({
         businessName: '',
         businessType: 'Retail Clothing',
+        outfitGender: 'UNISEX',
         city: '',
         currency: 'PKR',
         address: '',
@@ -29,12 +50,14 @@ export const getBusiness = async (req, res) => {
 // @access  Private
 export const createBusiness = async (req, res) => {
   try {
-    const { businessName, businessType, city, currency, address, phone, taxNumber } = req.body;
+    const { businessName, businessType, outfitGender, city, currency, address, phone, taxNumber } = req.body;
+    const resolvedGender = resolveOutfitGender(outfitGender, businessType);
 
     let business = await Business.findOne({ user: req.user._id });
     if (business) {
       business.businessName = businessName || business.businessName;
       business.businessType = businessType || business.businessType;
+      business.outfitGender = outfitGender ? resolvedGender : (business.outfitGender || resolvedGender);
       business.city = city || business.city;
       business.currency = currency || business.currency;
       business.address = address !== undefined ? address : business.address;
@@ -48,6 +71,7 @@ export const createBusiness = async (req, res) => {
       user: req.user._id,
       businessName: businessName || 'My Business',
       businessType: businessType || 'Retail Clothing',
+      outfitGender: resolvedGender,
       city: city || 'Karachi',
       currency: currency || 'PKR',
       address: address || '',
@@ -71,6 +95,9 @@ export const updateBusiness = async (req, res) => {
     if (business) {
       if (req.body.businessName !== undefined) business.businessName = req.body.businessName;
       if (req.body.businessType !== undefined) business.businessType = req.body.businessType;
+      if (req.body.outfitGender !== undefined) {
+        business.outfitGender = resolveOutfitGender(req.body.outfitGender, req.body.businessType ?? business.businessType);
+      }
       if (req.body.city !== undefined) business.city = req.body.city;
       if (req.body.currency !== undefined) business.currency = req.body.currency;
       if (req.body.address !== undefined) business.address = req.body.address;
@@ -84,6 +111,7 @@ export const updateBusiness = async (req, res) => {
         user: req.user._id,
         businessName: req.body.businessName || 'My Business',
         businessType: req.body.businessType || 'Retail Clothing',
+        outfitGender: resolveOutfitGender(req.body.outfitGender, req.body.businessType),
         city: req.body.city || 'Karachi',
         currency: req.body.currency || 'PKR',
         address: req.body.address || '',

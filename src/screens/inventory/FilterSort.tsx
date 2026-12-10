@@ -1,8 +1,27 @@
+import { useEffect, useState } from 'react';
 import { ChevronLeft, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { PRODUCT_CATEGORIES } from '../../constants/categories';
+import { authFetch } from '../../utils/api';
+import {
+  getCategoriesForOutfitGender,
+  inferOutfitGenderFromBusiness,
+  type OutfitGender,
+} from '../../constants/categories';
 
 export default function FilterSort() {
+  const [outfitGender, setOutfitGender] = useState<OutfitGender>('UNISEX');
+
+  useEffect(() => {
+    authFetch('/api/business')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data) setOutfitGender(inferOutfitGenderFromBusiness(data));
+      })
+      .catch(() => {});
+  }, []);
+
+  const categories = getCategoriesForOutfitGender(outfitGender);
+
   return (
     <div className="flex flex-col bg-white min-h-full">
       {/* Header */}
@@ -45,7 +64,7 @@ export default function FilterSort() {
           <h3 className="text-sm font-bold text-gray-900 mb-4">Category</h3>
           <div className="flex flex-wrap gap-2">
             <button className="px-4 py-2 bg-gray-900 text-white rounded-full text-sm font-medium">All</button>
-            {PRODUCT_CATEGORIES.map((cat) => (
+            {categories.map((cat) => (
               <button key={cat} className="px-4 py-2 bg-gray-50 text-gray-600 border border-gray-200 rounded-full text-sm font-medium hover:bg-gray-100 transition-colors">
                 {cat}
               </button>
