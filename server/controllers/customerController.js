@@ -1,4 +1,5 @@
 import Customer from '../models/Customer.js';
+import { validateOptionalPakistaniPhone } from '../utils/phoneValidation.js';
 
 // @desc    Get all customers
 // @route   GET /api/customers
@@ -48,12 +49,18 @@ export const createCustomer = async (req, res) => {
     if (!name || !name.trim()) {
       return res.status(400).json({ message: 'Customer name is required' });
     }
+
+    const trimmedPhone = phone ? String(phone).trim() : '';
+    const phoneError = validateOptionalPakistaniPhone(trimmedPhone);
+    if (phoneError) {
+      return res.status(400).json({ message: phoneError });
+    }
     
     const customer = new Customer({
       user: req.user._id,
       name: name.trim(),
       email: email ? email.trim() : '',
-      phone: phone ? phone.trim() : '',
+      phone: trimmedPhone,
       address: address ? address.trim() : '',
       totalSpent: 0,
       totalOrders: 0
@@ -81,7 +88,14 @@ export const updateCustomer = async (req, res) => {
 
     if (name !== undefined) customer.name = name.trim();
     if (email !== undefined) customer.email = email.trim();
-    if (phone !== undefined) customer.phone = phone.trim();
+    if (phone !== undefined) {
+      const trimmedPhone = String(phone).trim();
+      const phoneError = validateOptionalPakistaniPhone(trimmedPhone);
+      if (phoneError) {
+        return res.status(400).json({ message: phoneError });
+      }
+      customer.phone = trimmedPhone;
+    }
     if (address !== undefined) customer.address = address.trim();
     
     const updatedCustomer = await customer.save();

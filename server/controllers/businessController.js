@@ -1,4 +1,5 @@
 import Business from '../models/Business.js';
+import { validateOptionalPakistaniPhone } from '../utils/phoneValidation.js';
 
 const VALID_OUTFIT_GENDERS = new Set(['MEN', 'WOMEN', 'UNISEX']);
 
@@ -51,6 +52,13 @@ export const getBusiness = async (req, res) => {
 export const createBusiness = async (req, res) => {
   try {
     const { businessName, businessType, outfitGender, city, currency, address, phone, taxNumber } = req.body;
+    const trimmedPhone = phone !== undefined ? String(phone).trim() : undefined;
+    if (trimmedPhone !== undefined) {
+      const phoneError = validateOptionalPakistaniPhone(trimmedPhone);
+      if (phoneError) {
+        return res.status(400).json({ message: phoneError });
+      }
+    }
     const resolvedGender = resolveOutfitGender(outfitGender, businessType);
 
     let business = await Business.findOne({ user: req.user._id });
@@ -61,7 +69,7 @@ export const createBusiness = async (req, res) => {
       business.city = city || business.city;
       business.currency = currency || business.currency;
       business.address = address !== undefined ? address : business.address;
-      business.phone = phone !== undefined ? phone : business.phone;
+      business.phone = trimmedPhone !== undefined ? trimmedPhone : business.phone;
       business.taxNumber = taxNumber !== undefined ? taxNumber : business.taxNumber;
       await business.save();
       return res.json(business);
@@ -75,7 +83,7 @@ export const createBusiness = async (req, res) => {
       city: city || 'Karachi',
       currency: currency || 'PKR',
       address: address || '',
-      phone: phone || '',
+      phone: trimmedPhone || '',
       taxNumber: taxNumber || '',
     });
 
@@ -90,6 +98,14 @@ export const createBusiness = async (req, res) => {
 // @access  Private
 export const updateBusiness = async (req, res) => {
   try {
+    const trimmedPhone = req.body.phone !== undefined ? String(req.body.phone).trim() : undefined;
+    if (trimmedPhone !== undefined) {
+      const phoneError = validateOptionalPakistaniPhone(trimmedPhone);
+      if (phoneError) {
+        return res.status(400).json({ message: phoneError });
+      }
+    }
+
     let business = await Business.findOne({ user: req.user._id });
 
     if (business) {
@@ -101,7 +117,7 @@ export const updateBusiness = async (req, res) => {
       if (req.body.city !== undefined) business.city = req.body.city;
       if (req.body.currency !== undefined) business.currency = req.body.currency;
       if (req.body.address !== undefined) business.address = req.body.address;
-      if (req.body.phone !== undefined) business.phone = req.body.phone;
+      if (trimmedPhone !== undefined) business.phone = trimmedPhone;
       if (req.body.taxNumber !== undefined) business.taxNumber = req.body.taxNumber;
 
       const updatedBusiness = await business.save();
@@ -115,7 +131,7 @@ export const updateBusiness = async (req, res) => {
         city: req.body.city || 'Karachi',
         currency: req.body.currency || 'PKR',
         address: req.body.address || '',
-        phone: req.body.phone || '',
+        phone: trimmedPhone || '',
         taxNumber: req.body.taxNumber || '',
       });
       return res.json(business);

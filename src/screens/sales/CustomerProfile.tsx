@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { authFetch } from '../../utils/api';
+import { validateOptionalPakistaniPhone } from '../../utils/phone';
 import clsx from 'clsx';
 
 export default function CustomerProfile() {
@@ -96,6 +97,12 @@ export default function CustomerProfile() {
     e.preventDefault();
     if (!editName.trim()) {
       setEditError('Customer name cannot be empty.');
+      return;
+    }
+
+    const phoneError = validateOptionalPakistaniPhone(editPhone);
+    if (phoneError) {
+      setEditError(phoneError);
       return;
     }
 
@@ -308,7 +315,11 @@ export default function CustomerProfile() {
                   <input
                     type="text"
                     value={editPhone}
-                    onChange={(e) => setEditPhone(e.target.value)}
+                    onChange={(e) => {
+                      setEditPhone(e.target.value);
+                      if (editError) setEditError('');
+                    }}
+                    placeholder="e.g. +92 300 1234567 or 03001234567"
                     className="w-full pl-9 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 transition-all"
                   />
                 </div>

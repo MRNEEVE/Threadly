@@ -7,6 +7,7 @@ import Expense from '../models/Expense.js';
 import jwt from 'jsonwebtoken';
 import { send2FACode, sendPasswordResetCode, isEmailConfigured } from '../services/emailService.js';
 import { getJwtSecret } from '../utils/jwt.js';
+import { validateOptionalPakistaniPhone } from '../utils/phoneValidation.js';
 
 const generateToken = (id) => {
   return jwt.sign({ id }, getJwtSecret(), {
@@ -364,7 +365,14 @@ export const updateUserProfile = async (req, res) => {
       }
       user.email = req.body.email;
     }
-    if (req.body.phone !== undefined) user.phone = req.body.phone;
+    if (req.body.phone !== undefined) {
+      const trimmedPhone = String(req.body.phone).trim();
+      const phoneError = validateOptionalPakistaniPhone(trimmedPhone);
+      if (phoneError) {
+        return res.status(400).json({ message: phoneError });
+      }
+      user.phone = trimmedPhone;
+    }
     if (req.body.avatar !== undefined) user.avatar = req.body.avatar;
     if (req.body.twoFactorEnabled !== undefined) {
       user.twoFactorEnabled = req.body.twoFactorEnabled;

@@ -23,6 +23,7 @@ import { useState, useEffect } from 'react';
 import { Card, CardContent } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { authFetch } from '../../utils/api';
+import { validateOptionalPakistaniPhone } from '../../utils/phone';
 import clsx from 'clsx';
 
 const avatarThemes = [
@@ -114,6 +115,12 @@ export default function Customers() {
     e.preventDefault();
     if (!name.trim()) {
       setFormError('Please enter the customer name.');
+      return;
+    }
+
+    const phoneError = validateOptionalPakistaniPhone(phone);
+    if (phoneError) {
+      setFormError(phoneError);
       return;
     }
     
@@ -619,9 +626,13 @@ export default function Customers() {
                   <input
                     type="text"
                     value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setPhone(val);
+                      if (formError) setFormError('');
+                    }}
                     className="w-full pl-9 pr-4 py-2.5 bg-gray-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-xl text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 transition-all"
-                    placeholder="e.g. 0300 1234567"
+                    placeholder="e.g. +92 300 1234567 or 03001234567"
                   />
                 </div>
               </div>

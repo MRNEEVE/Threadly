@@ -23,6 +23,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { authFetch } from '../../utils/api';
+import { validateOptionalPakistaniPhone } from '../../utils/phone';
 import {
   OUTFIT_GENDER_OPTIONS,
   inferOutfitGenderFromBusiness,
@@ -62,6 +63,7 @@ export default function Settings() {
   const [name, setName] = useState(user?.name || '');
   const [email, setEmail] = useState(user?.email || '');
   const [phone, setPhone] = useState(user?.phone || '+92 300 1234567');
+  const [profilePhoneError, setProfilePhoneError] = useState<string | null>(null);
   const [avatar, setAvatar] = useState(user?.avatar || '');
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -109,6 +111,14 @@ export default function Settings() {
       return;
     }
 
+    const phoneErr = validateOptionalPakistaniPhone(phone);
+    if (phoneErr) {
+      setProfilePhoneError(phoneErr);
+      showToast('error', phoneErr);
+      return;
+    }
+    setProfilePhoneError(null);
+
     setIsSavingProfile(true);
     try {
       const res = await authFetch('/api/auth/profile', {
@@ -149,6 +159,7 @@ export default function Settings() {
   const [city, setCity] = useState('');
   const [currency, setCurrency] = useState('PKR');
   const [businessPhone, setBusinessPhone] = useState('');
+  const [businessPhoneError, setBusinessPhoneError] = useState<string | null>(null);
   const [businessAddress, setBusinessAddress] = useState('');
   const [taxNumber, setTaxNumber] = useState('');
   const [isLoadingBusiness, setIsLoadingBusiness] = useState(false);
@@ -186,6 +197,14 @@ export default function Settings() {
       showToast('error', 'Business name is required');
       return;
     }
+
+    const bizPhoneErr = validateOptionalPakistaniPhone(businessPhone);
+    if (bizPhoneErr) {
+      setBusinessPhoneError(bizPhoneErr);
+      showToast('error', bizPhoneErr);
+      return;
+    }
+    setBusinessPhoneError(null);
 
     setIsSavingBusiness(true);
     try {
@@ -583,10 +602,28 @@ export default function Settings() {
                     <input 
                       type="text" 
                       value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setPhone(val);
+                        if (profilePhoneError) {
+                          setProfilePhoneError(validateOptionalPakistaniPhone(val));
+                        }
+                      }}
                       placeholder="+92 300 1234567"
-                      className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 transition-all text-gray-900"
+                      aria-invalid={Boolean(profilePhoneError)}
+                      className={clsx(
+                        'w-full px-4 py-2.5 bg-gray-50 border rounded-lg text-sm focus:outline-none focus:ring-2 transition-all text-gray-900',
+                        profilePhoneError
+                          ? 'border-red-400 focus:ring-red-500/20 focus:border-red-500'
+                          : 'border-gray-200 focus:ring-brand-500/20 focus:border-brand-500'
+                      )}
                     />
+                    {profilePhoneError && (
+                      <p className="mt-1.5 text-xs text-red-600 flex items-center gap-1" role="alert">
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                        <span>{profilePhoneError}</span>
+                      </p>
+                    )}
                   </div>
                 </div>
 
@@ -796,10 +833,28 @@ export default function Settings() {
                     <input 
                       type="text" 
                       value={businessPhone}
-                      onChange={(e) => setBusinessPhone(e.target.value)}
-                      placeholder="e.g. +92 42 35789012"
-                      className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 text-gray-900"
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setBusinessPhone(val);
+                        if (businessPhoneError) {
+                          setBusinessPhoneError(validateOptionalPakistaniPhone(val));
+                        }
+                      }}
+                      placeholder="e.g. +92 300 1234567 or 03001234567"
+                      aria-invalid={Boolean(businessPhoneError)}
+                      className={clsx(
+                        'w-full px-4 py-2.5 bg-gray-50 border rounded-lg text-sm focus:outline-none focus:ring-2 transition-all text-gray-900',
+                        businessPhoneError
+                          ? 'border-red-400 focus:ring-red-500/20 focus:border-red-500'
+                          : 'border-gray-200 focus:ring-brand-500/20 focus:border-brand-500'
+                      )}
                     />
+                    {businessPhoneError && (
+                      <p className="mt-1.5 text-xs text-red-600 flex items-center gap-1" role="alert">
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                        <span>{businessPhoneError}</span>
+                      </p>
+                    )}
                   </div>
 
                   <div>

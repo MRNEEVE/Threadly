@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Search, User, UserPlus, Check, X, Phone, ShoppingBag, ShieldCheck, RefreshCw } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { authFetch } from '../../utils/api';
+import { validateOptionalPakistaniPhone } from '../../utils/phone';
 import clsx from 'clsx';
 
 export interface CustomerData {
@@ -71,6 +72,12 @@ export default function CustomerSelectModal({
     e.preventDefault();
     if (!newName.trim()) {
       setErrorMsg('Customer name is required.');
+      return;
+    }
+
+    const phoneError = validateOptionalPakistaniPhone(newPhone);
+    if (phoneError) {
+      setErrorMsg(phoneError);
       return;
     }
 
@@ -187,8 +194,11 @@ export default function CustomerSelectModal({
                 <input
                   type="text"
                   value={newPhone}
-                  onChange={(e) => setNewPhone(e.target.value)}
-                  placeholder="e.g. 0300-1234567"
+                  onChange={(e) => {
+                    setNewPhone(e.target.value);
+                    if (errorMsg) setErrorMsg('');
+                  }}
+                  placeholder="e.g. +92 300 1234567 or 03001234567"
                   className="w-full text-xs font-mono font-bold px-3 py-2 bg-gray-100 dark:bg-slate-900 border border-gray-300 dark:border-slate-700 rounded-xl text-gray-900 dark:text-white focus:outline-none focus:border-emerald-500"
                 />
               </div>
