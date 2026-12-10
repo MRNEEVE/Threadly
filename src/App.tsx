@@ -27,6 +27,8 @@ import AIAssistant from './screens/analytics/AIAssistant';
 import Reports from './screens/analytics/Reports';
 import Predictions from './screens/analytics/Predictions';
 import Subscription from './screens/main/Subscription';
+import TermsAndConditions from './screens/legal/TermsAndConditions';
+import PrivacyPolicy from './screens/legal/PrivacyPolicy';
 
 // Protected route wrapper - redirects to login if not authenticated
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
@@ -59,6 +61,8 @@ function AppRoutes() {
       <Route path="/login" element={<Login />} />
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/setup" element={<SetupBusiness />} />
+      <Route path="/terms" element={<TermsAndConditions />} />
+      <Route path="/privacy" element={<PrivacyPolicy />} />
 
       <Route element={<ProtectedRoute><MainLayout /></ProtectedRoute>}>
         <Route path="/dashboard" element={<Dashboard />} />
