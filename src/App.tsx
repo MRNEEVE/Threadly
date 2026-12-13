@@ -2,7 +2,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { LanguageProvider } from './context/LanguageContext';
-import Splash from './screens/auth/Splash';
+import Landing from './screens/public/Landing';
 import Onboarding from './screens/auth/Onboarding';
 import CreateAccount from './screens/auth/CreateAccount';
 import Login from './screens/auth/Login';
@@ -29,6 +29,7 @@ import Predictions from './screens/analytics/Predictions';
 import Subscription from './screens/main/Subscription';
 import TermsAndConditions from './screens/legal/TermsAndConditions';
 import PrivacyPolicy from './screens/legal/PrivacyPolicy';
+import RefundPolicy from './screens/legal/RefundPolicy';
 
 // Protected route wrapper - redirects to login if not authenticated
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
@@ -55,7 +56,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 function AppRoutes() {
   return (
     <Routes>
-      <Route path="/" element={<Splash />} />
+      <Route path="/" element={<Landing />} />
       <Route path="/onboarding" element={<Onboarding />} />
       <Route path="/register" element={<CreateAccount />} />
       <Route path="/login" element={<Login />} />
@@ -63,6 +64,7 @@ function AppRoutes() {
       <Route path="/setup" element={<SetupBusiness />} />
       <Route path="/terms" element={<TermsAndConditions />} />
       <Route path="/privacy" element={<PrivacyPolicy />} />
+      <Route path="/refund" element={<RefundPolicy />} />
 
       <Route element={<ProtectedRoute><MainLayout /></ProtectedRoute>}>
         <Route path="/dashboard" element={<Dashboard />} />

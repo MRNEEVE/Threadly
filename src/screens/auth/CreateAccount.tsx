@@ -226,13 +226,17 @@ export default function CreateAccount() {
           </p>
         </div>
 
-        <div className="mt-6 flex items-center justify-center gap-4 text-xs text-gray-500">
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-3 sm:gap-4 text-xs text-gray-500">
           <Link to="/terms" className="hover:text-brand-800 hover:underline transition-colors">
             Terms &amp; Conditions
           </Link>
           <span aria-hidden="true">•</span>
           <Link to="/privacy" className="hover:text-brand-800 hover:underline transition-colors">
             Privacy Policy
+          </Link>
+          <span aria-hidden="true">•</span>
+          <Link to="/refund" className="hover:text-brand-800 hover:underline transition-colors">
+            Refund Policy
           </Link>
         </div>
       </div>

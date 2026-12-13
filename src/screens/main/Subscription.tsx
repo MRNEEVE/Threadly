@@ -648,12 +648,15 @@ export default function Subscription() {
       {/* Legal Footer Links for Billing & Checkout Compliance */}
       <div className="pt-4 border-t border-gray-200 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-gray-500">
         <span>Payments and subscriptions are securely processed via Kelviq.</span>
-        <div className="flex items-center gap-4 font-medium">
+        <div className="flex flex-wrap items-center gap-4 font-medium">
           <Link to="/terms" className="text-brand-800 hover:underline">
             Terms &amp; Conditions
           </Link>
           <Link to="/privacy" className="text-brand-800 hover:underline">
             Privacy Policy
+          </Link>
+          <Link to="/refund" className="text-brand-800 hover:underline">
+            Refund Policy
           </Link>
         </div>
       </div>

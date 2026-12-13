@@ -109,9 +109,13 @@ export default function TermsAndConditions() {
             immediately upon switching to Free).
           </li>
           <li>
-            <strong>Refunds:</strong> Subscription fees are generally non-refundable once a billing period begins,
-            except where required by applicable law or in the case of accidental duplicate charges or verified
-            billing errors. For refund inquiries, contact{' '}
+            <strong>Refunds:</strong> Subscription fees are generally non-refundable once a billing period begins and
+            active usage occurs, except where required by applicable law or in the case of accidental duplicate charges
+            or verified billing errors. See our{' '}
+            <Link to="/refund" className="text-brand-800 hover:underline font-medium">
+              Refund Policy
+            </Link>{' '}
+            for full details, or contact{' '}
             <a
               href="mailto:khanmuhammadnaveed480@gmail.com"
               className="text-brand-800 hover:underline font-medium"
@@ -197,26 +201,32 @@ export default function TermsAndConditions() {
       {/* Top Navigation */}
       <header className="sticky top-0 z-20 bg-white/90 backdrop-blur-md border-b border-gray-200/80">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          <Link to="/login" className="flex items-center gap-2.5 text-brand-800 hover:opacity-90 transition-opacity">
+          <Link to="/" className="flex items-center gap-2.5 text-brand-800 hover:opacity-90 transition-opacity">
             <div className="p-2 rounded-xl bg-brand-50 border border-brand-100">
               <Logo className="w-6 h-6" />
             </div>
             <span className="font-bold text-lg tracking-tight text-gray-900">Threadly</span>
           </Link>
 
-          <div className="flex items-center gap-3 text-sm">
+          <div className="flex items-center gap-2 sm:gap-3 text-sm">
             <Link
               to="/privacy"
-              className="px-3 py-1.5 rounded-lg text-gray-600 hover:text-gray-900 hover:bg-gray-100 font-medium transition-colors"
+              className="hidden sm:inline-block px-3 py-1.5 rounded-lg text-gray-600 hover:text-gray-900 hover:bg-gray-100 font-medium transition-colors"
             >
-              Privacy Policy
+              Privacy
+            </Link>
+            <Link
+              to="/refund"
+              className="hidden sm:inline-block px-3 py-1.5 rounded-lg text-gray-600 hover:text-gray-900 hover:bg-gray-100 font-medium transition-colors"
+            >
+              Refunds
             </Link>
             <Link
               to={user ? '/dashboard' : '/login'}
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-brand-800 hover:bg-brand-900 text-white font-semibold transition-colors"
             >
               <ArrowLeft className="w-4 h-4" />
-              Back to App
+              {user ? 'Back to App' : 'Log In'}
             </Link>
           </div>
         </div>
@@ -294,6 +304,9 @@ export default function TermsAndConditions() {
             </Link>
             <Link to="/privacy" className="hover:text-gray-900 transition-colors">
               Privacy Policy
+            </Link>
+            <Link to="/refund" className="hover:text-gray-900 transition-colors">
+              Refund Policy
             </Link>
             <a
               href="mailto:khanmuhammadnaveed480@gmail.com"

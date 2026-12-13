@@ -39,12 +39,15 @@ export default function MainLayout() {
             {!isPOS && (
               <footer className="mt-10 pt-4 border-t border-gray-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-gray-500 dark:text-slate-400">
                 <span>© {new Date().getFullYear()} Threadly</span>
-                <div className="flex items-center gap-4">
+                <div className="flex flex-wrap items-center gap-4">
                   <Link to="/terms" className="hover:text-brand-800 dark:hover:text-brand-300 hover:underline transition-colors">
                     Terms &amp; Conditions
                   </Link>
                   <Link to="/privacy" className="hover:text-brand-800 dark:hover:text-brand-300 hover:underline transition-colors">
                     Privacy Policy
+                  </Link>
+                  <Link to="/refund" className="hover:text-brand-800 dark:hover:text-brand-300 hover:underline transition-colors">
+                    Refund Policy
                   </Link>
                 </div>
               </footer>
