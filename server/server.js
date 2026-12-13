@@ -37,6 +37,8 @@ const distPath = path.resolve(__dirname, '../dist');
 const allowedOrigins = [
   'http://localhost:5173',
   'http://127.0.0.1:5173',
+  'https://usethreadly.com',
+  'https://www.usethreadly.com',
   ...(process.env.RAILWAY_PUBLIC_DOMAIN
     ? [`https://${process.env.RAILWAY_PUBLIC_DOMAIN}`]
     : []),

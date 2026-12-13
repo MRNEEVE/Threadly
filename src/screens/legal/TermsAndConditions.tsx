@@ -22,12 +22,12 @@ export default function TermsAndConditions() {
         <p>
           By accessing or using <strong>Threadly</strong> (accessible at{' '}
           <a
-            href="https://threadly-production-213491bb.up.railway.app"
+            href="https://usethreadly.com"
             target="_blank"
             rel="noopener noreferrer"
             className="text-brand-800 hover:underline font-medium"
           >
-            https://threadly-production-213491bb.up.railway.app
+            https://usethreadly.com
           </a>
           ), creating an account, or purchasing a paid subscription, you agree to be bound by these Terms and
           Conditions and our{' '}
@@ -254,7 +254,7 @@ export default function TermsAndConditions() {
               </span>
               <span className="inline-flex items-center gap-1.5 bg-white/10 px-3 py-1.5 rounded-lg">
                 <Globe className="w-3.5 h-3.5" />
-                threadly-production-213491bb.up.railway.app
+                usethreadly.com
               </span>
               <span className="inline-flex items-center gap-1.5 bg-white/10 px-3 py-1.5 rounded-lg">
                 <Mail className="w-3.5 h-3.5" />

@@ -22,12 +22,12 @@ export default function PrivacyPolicy() {
         <p>
           This Privacy Policy explains how <strong>Threadly</strong> (accessible at{' '}
           <a
-            href="https://threadly-production-213491bb.up.railway.app"
+            href="https://usethreadly.com"
             target="_blank"
             rel="noopener noreferrer"
             className="text-brand-800 hover:underline font-medium"
           >
-            https://threadly-production-213491bb.up.railway.app
+            https://usethreadly.com
           </a>
           ) collects, uses, stores, and protects information when you use our clothing business management platform.
           By using Threadly, you agree to the practices described in this policy alongside our{' '}
@@ -216,7 +216,7 @@ export default function PrivacyPolicy() {
               </span>
               <span className="inline-flex items-center gap-1.5 bg-white/10 px-3 py-1.5 rounded-lg">
                 <Globe className="w-3.5 h-3.5" />
-                threadly-production-213491bb.up.railway.app
+                usethreadly.com
               </span>
               <span className="inline-flex items-center gap-1.5 bg-white/10 px-3 py-1.5 rounded-lg">
                 <Mail className="w-3.5 h-3.5" />

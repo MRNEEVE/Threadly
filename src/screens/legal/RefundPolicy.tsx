@@ -23,12 +23,12 @@ export default function RefundPolicy() {
         <p>
           This Refund Policy applies to all paid subscriptions purchased on <strong>Threadly</strong> (accessible at{' '}
           <a
-            href="https://threadly-production-213491bb.up.railway.app"
+            href="https://usethreadly.com"
             target="_blank"
             rel="noopener noreferrer"
             className="text-brand-800 hover:underline font-medium"
           >
-            https://threadly-production-213491bb.up.railway.app
+            https://usethreadly.com
           </a>
           ). All paid subscription checkouts, tax invoicing, and recurring renewals are processed securely through our
           Merchant of Record and payment processor, <strong>Kelviq</strong>. Please read this policy together with our{' '}
@@ -256,7 +256,7 @@ export default function RefundPolicy() {
               </span>
               <span className="inline-flex items-center gap-1.5 bg-white/10 px-3 py-1.5 rounded-lg">
                 <Globe className="w-3.5 h-3.5" />
-                threadly-production-213491bb.up.railway.app
+                usethreadly.com
               </span>
               <span className="inline-flex items-center gap-1.5 bg-white/10 px-3 py-1.5 rounded-lg">
                 <Mail className="w-3.5 h-3.5" />
