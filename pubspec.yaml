@@ -1,0 +1,40 @@
+name: threadly_app
+description: "Threadly — AI-Assisted Apparel & Clothing Store Management SaaS"
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.13.3
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  cupertino_icons: ^1.0.8
+  flutter_riverpod: ^2.6.1
+  dio: ^5.7.0
+  flutter_secure_storage: ^9.2.2
+  shared_preferences: ^2.3.2
+  hive_flutter: ^1.1.0
+  local_auth: ^2.3.0
+  mobile_scanner: ^6.0.2
+  image_picker: ^1.1.2
+  fl_chart: ^0.70.2
+  pdf: ^3.11.1
+  printing: ^5.13.4
+  share_plus: ^10.1.2
+  url_launcher: ^6.3.1
+  connectivity_plus: ^6.1.0
+  google_fonts: ^6.2.1
+  intl: any
+  print_bluetooth_thermal: ^1.1.4
+  esc_pos_utils_plus: ^2.0.4
+  path_provider: ^2.1.5
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
