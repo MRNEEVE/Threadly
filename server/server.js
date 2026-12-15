@@ -21,6 +21,8 @@ import subscriptionRoutes from './routes/subscriptionRoutes.js';
 import paymentRoutes from './routes/paymentRoutes.js';
 import posRoutes from './routes/posRoutes.js';
 import kelviqRoutes from './routes/kelviqRoutes.js';
+import adminRoutes from './routes/adminRoutes.js';
+import publicRoutes from './routes/publicRoutes.js';
 import { getJwtSecret } from './utils/jwt.js';
 
 dotenv.config();
@@ -72,7 +74,7 @@ let dbReadyPromise = null;
 // Wait for MongoDB initialization on cold start / nodemon restarts so port 5000
 // stays open immediately and Vite proxy does not fail with ECONNREFUSED.
 app.use('/api', async (req, res, next) => {
-  if (req.path === '/' || dbReady) return next();
+  if (req.path === '/' || req.path.startsWith('/public') || dbReady) return next();
   if (dbError) {
     return res.status(503).json({ message: 'Database unavailable, please try again shortly.' });
   }
@@ -100,6 +102,8 @@ app.use('/api/notifications', notificationRoutes);
 app.use('/api/subscription', subscriptionRoutes);
 app.use('/api/payments', paymentRoutes);
 app.use('/api/pos', posRoutes);
+app.use('/api/admin', adminRoutes);
+app.use('/api/public', publicRoutes);
 app.use('/api', kelviqRoutes);
 
 // Ensure unmatched /api/* requests return JSON 404 instead of the React SPA fallback

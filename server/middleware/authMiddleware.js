@@ -2,6 +2,18 @@ import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
 import { getJwtSecret } from '../utils/jwt.js';
 
+export const isAdminUser = (user) => {
+  if (!user) return false;
+  if (user.role === 'admin') return true;
+  const adminEmailsRaw = process.env.ADMIN_EMAIL || '';
+  if (!adminEmailsRaw.trim()) return false;
+  const adminEmails = adminEmailsRaw
+    .split(',')
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+  return adminEmails.includes(String(user.email || '').trim().toLowerCase());
+};
+
 export const protect = async (req, res, next) => {
   let token;
 
@@ -21,6 +33,12 @@ export const protect = async (req, res, next) => {
         return res.status(401).json({ message: 'User not found. Please login again.' });
       }
 
+      // Throttled activity heartbeat for accurate active-user analytics
+      const lastLoginMs = req.user.lastLogin ? new Date(req.user.lastLogin).getTime() : 0;
+      if (!lastLoginMs || Date.now() - lastLoginMs > 15 * 60 * 1000) {
+        User.updateOne({ _id: req.user._id }, { $set: { lastLogin: new Date() } }).catch(() => {});
+      }
+
       return next();
     } catch (error) {
       console.error('Auth error:', error.message);
@@ -31,4 +49,22 @@ export const protect = async (req, res, next) => {
   if (!token) {
     return res.status(401).json({ message: 'Not authorized, no token' });
   }
+};
+
+export const adminAuth = async (req, res, next) => {
+  const verifyAdminRole = () => {
+    if (!req.user) {
+      return res.status(401).json({ message: 'Not authorized, no user session' });
+    }
+    if (!isAdminUser(req.user)) {
+      return res.status(403).json({ message: 'Forbidden: Super Admin access required' });
+    }
+    return next();
+  };
+
+  if (req.user) {
+    return verifyAdminRole();
+  }
+
+  return protect(req, res, verifyAdminRole);
 };

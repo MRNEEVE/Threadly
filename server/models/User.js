@@ -78,6 +78,14 @@ const userSchema = new mongoose.Schema(
       type: String,
       default: 'English',
     },
+    role: {
+      type: String,
+      enum: ['user', 'admin'],
+      default: 'user',
+    },
+    lastLogin: {
+      type: Date,
+    },
   },
   {
     timestamps: true,

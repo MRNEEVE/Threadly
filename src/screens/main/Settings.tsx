@@ -15,10 +15,12 @@ import {
   X,
   Palette,
   Sparkles,
-  ShieldCheck
+  ShieldCheck,
+  Smartphone
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
+import { DownloadAppModal } from '../../components/DownloadAppModal';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
@@ -46,6 +48,7 @@ export default function Settings() {
 
   // Tab State
   const [activeTab, setActiveTab] = useState('Profile');
+  const [isDownloadModalOpen, setIsDownloadModalOpen] = useState(false);
 
   // Notification Toast State
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
@@ -712,6 +715,28 @@ export default function Settings() {
                   <ChevronRight className="w-5 h-5 text-gray-400 group-hover:text-gray-900 transition-colors" />
                 </div>
 
+                {/* Download Mobile App */}
+                <div 
+                  onClick={() => setIsDownloadModalOpen(true)}
+                  className="p-4 flex items-center justify-between hover:bg-gray-50 cursor-pointer transition-colors group"
+                >
+                  <div className="flex gap-4 items-center">
+                    <div className="p-2 rounded-lg bg-brand-50 text-brand-800 transition-colors">
+                      <Smartphone className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <p className="text-sm font-bold text-gray-900">Download Mobile App</p>
+                        <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-brand-50 text-brand-800 border border-brand-200">
+                          Android APK
+                        </span>
+                      </div>
+                      <p className="text-xs text-gray-500">Get Threadly APK or install via Home Screen</p>
+                    </div>
+                  </div>
+                  <ChevronRight className="w-5 h-5 text-gray-400 group-hover:text-gray-900 transition-colors" />
+                </div>
+
 
 
                 {/* Delete Account */}
@@ -1063,6 +1088,41 @@ export default function Settings() {
                   className={twoFactorEnabled ? 'border-red-200 text-red-600 hover:bg-red-50' : ''}
                 >
                   {isToggling2FA ? <Loader2 className="w-4 h-4 animate-spin" /> : twoFactorEnabled ? 'Disable 2FA' : 'Enable 2FA'}
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Mobile App Download Card */}
+          <Card>
+            <CardHeader>
+              <div className="flex items-center gap-3">
+                <div className="p-2 bg-brand-50 text-brand-800 rounded-lg">
+                  <Smartphone className="w-5 h-5" />
+                </div>
+                <div>
+                  <CardTitle>Threadly Mobile App</CardTitle>
+                  <p className="text-xs text-gray-500 mt-0.5">Install the Android APK from GitHub Releases or add Threadly to your Home Screen</p>
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between p-4 bg-gray-50 rounded-xl border border-gray-100 gap-4">
+                <div className="space-y-1">
+                  <p className="text-sm font-semibold text-gray-900">Android APK &amp; iOS Web App</p>
+                  <p className="text-xs text-gray-500">
+                    Access POS, inventory, and sales reports from your phone anywhere.
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  onClick={() => setIsDownloadModalOpen(true)}
+                  className="flex items-center gap-2 shrink-0"
+                >
+                  <Smartphone className="w-4 h-4" />
+                  Download App
                 </Button>
               </div>
             </CardContent>
@@ -1588,6 +1648,11 @@ export default function Settings() {
           </div>
         </div>
       )}
+
+      <DownloadAppModal
+        isOpen={isDownloadModalOpen}
+        onClose={() => setIsDownloadModalOpen(false)}
+      />
 
       {/* Toast Notification Container */}
       {toast && (

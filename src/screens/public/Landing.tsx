@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
@@ -10,15 +11,18 @@ import {
   Mail,
   ShieldCheck,
   ShoppingBag,
+  Smartphone,
   Sparkles,
   TrendingUp,
   Zap,
 } from 'lucide-react';
 import Logo from '../../components/ui/Logo';
+import { DownloadAppModal } from '../../components/DownloadAppModal';
 import { useAuth } from '../../context/AuthContext';
 
 export default function Landing() {
   const { user } = useAuth();
+  const [showDownloadModal, setShowDownloadModal] = useState(false);
 
   const features = [
     {
@@ -137,6 +141,14 @@ export default function Landing() {
           </nav>
 
           <div className="flex items-center gap-2.5 text-sm">
+            <button
+              type="button"
+              onClick={() => setShowDownloadModal(true)}
+              className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-brand-200 bg-brand-50/70 hover:bg-brand-100 text-brand-800 font-semibold transition-colors cursor-pointer"
+            >
+              <Smartphone className="w-4 h-4" />
+              Download App
+            </button>
             {user ? (
               <Link
                 to="/dashboard"
@@ -207,6 +219,14 @@ export default function Landing() {
                     >
                       View Pricing
                     </a>
+                    <button
+                      type="button"
+                      onClick={() => setShowDownloadModal(true)}
+                      className="inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-2xl bg-brand-50 hover:bg-brand-100 text-brand-800 border border-brand-200 font-semibold text-sm sm:text-base shadow-xs transition-colors cursor-pointer"
+                    >
+                      <Smartphone className="w-4 h-4" />
+                      Download App
+                    </button>
                   </>
                 ) : (
                   <>
@@ -217,6 +237,14 @@ export default function Landing() {
                       Get Started
                       <ArrowRight className="w-4 h-4" />
                     </Link>
+                    <button
+                      type="button"
+                      onClick={() => setShowDownloadModal(true)}
+                      className="inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-2xl bg-brand-50 hover:bg-brand-100 text-brand-800 border border-brand-200 font-semibold text-sm sm:text-base shadow-xs transition-colors cursor-pointer"
+                    >
+                      <Smartphone className="w-4 h-4" />
+                      Download App
+                    </button>
                     <Link
                       to="/login"
                       className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl bg-white hover:bg-gray-100 text-gray-800 border border-gray-200 font-semibold text-sm sm:text-base shadow-xs transition-colors"
@@ -463,6 +491,9 @@ export default function Landing() {
 
           <div className="flex flex-col sm:items-end gap-3 text-xs">
             <div className="flex flex-wrap items-center gap-5 font-medium text-gray-600">
+              <Link to="/download" className="hover:text-brand-800 hover:underline transition-colors">
+                Download App
+              </Link>
               <Link to="/terms" className="hover:text-brand-800 hover:underline transition-colors">
                 Terms &amp; Conditions
               </Link>
@@ -484,6 +515,11 @@ export default function Landing() {
           </div>
         </div>
       </footer>
+
+      <DownloadAppModal
+        isOpen={showDownloadModal}
+        onClose={() => setShowDownloadModal(false)}
+      />
     </div>
   );
 }

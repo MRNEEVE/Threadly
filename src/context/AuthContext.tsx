@@ -20,6 +20,8 @@ export interface User {
   };
   language?: string;
   subscriptionTier?: string;
+  role?: 'user' | 'admin';
+  isAdmin?: boolean;
 }
 
 interface AuthContextType {
@@ -53,7 +55,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const storedUser = localStorage.getItem('threadly_user');
     if (storedUser) {
       try {
-        setUser(JSON.parse(storedUser));
+        const parsed = JSON.parse(storedUser);
+        setUser(parsed);
+        if (parsed?.token) {
+          fetch('/api/auth/profile', {
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${parsed.token}`,
+            },
+          })
+            .then((res) => (res.ok ? res.json() : null))
+            .then((profile) => {
+              if (profile) {
+                setUser((prev) => {
+                  if (!prev) return null;
+                  const merged = { ...prev, ...profile, token: prev.token };
+                  localStorage.setItem('threadly_user', JSON.stringify(merged));
+                  return merged;
+                });
+              }
+            })
+            .catch(() => {});
+        }
       } catch {
         localStorage.removeItem('threadly_user');
       }

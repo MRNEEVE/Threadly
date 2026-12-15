@@ -8,6 +8,7 @@ import jwt from 'jsonwebtoken';
 import { send2FACode, sendPasswordResetCode, isEmailConfigured } from '../services/emailService.js';
 import { getJwtSecret } from '../utils/jwt.js';
 import { validateOptionalPakistaniPhone } from '../utils/phoneValidation.js';
+import { isAdminUser } from '../middleware/authMiddleware.js';
 
 const generateToken = (id) => {
   return jwt.sign({ id }, getJwtSecret(), {
@@ -39,6 +40,7 @@ export const registerUser = async (req, res) => {
       name,
       email,
       password,
+      lastLogin: new Date(),
     });
 
     if (user) {
@@ -47,6 +49,8 @@ export const registerUser = async (req, res) => {
         name: user.name,
         email: user.email,
         subscriptionTier: user.subscriptionTier,
+        role: user.role || 'user',
+        isAdmin: isAdminUser(user),
         token: generateToken(user._id),
       });
     } else {
@@ -108,6 +112,9 @@ export const authUser = async (req, res) => {
         });
       }
 
+      user.lastLogin = new Date();
+      await user.save();
+
       res.json({
         _id: user._id,
         name: user.name,
@@ -119,6 +126,8 @@ export const authUser = async (req, res) => {
         appearance: user.appearance,
         language: user.language || 'English',
         subscriptionTier: user.subscriptionTier,
+        role: user.role || 'user',
+        isAdmin: isAdminUser(user),
         token: generateToken(user._id),
       });
     } else {
@@ -168,9 +177,10 @@ export const verify2FA = async (req, res) => {
       return res.status(400).json({ message: 'Invalid or expired 2FA code. Please try again.' });
     }
 
-    // Clear one-time code
+    // Clear one-time code & update lastLogin
     user.twoFactorCode = '';
     user.twoFactorCodeExpires = null;
+    user.lastLogin = new Date();
     await user.save();
 
     res.json({
@@ -184,6 +194,8 @@ export const verify2FA = async (req, res) => {
       appearance: user.appearance,
       language: user.language || 'English',
       subscriptionTier: user.subscriptionTier,
+      role: user.role || 'user',
+      isAdmin: isAdminUser(user),
       token: generateToken(user._id),
     });
   } catch (error) {
@@ -337,7 +349,12 @@ export const getUserProfile = async (req, res) => {
     const user = await User.findById(req.user._id).select('-password');
 
     if (user) {
-      res.json(user);
+      const userObj = user.toObject();
+      res.json({
+        ...userObj,
+        role: userObj.role || 'user',
+        isAdmin: isAdminUser(userObj),
+      });
     } else {
       res.status(404).json({ message: 'User not found' });
     }
@@ -423,6 +440,8 @@ export const updateUserProfile = async (req, res) => {
       appearance: updatedUser.appearance,
       language: updatedUser.language || 'English',
       subscriptionTier: updatedUser.subscriptionTier,
+      role: updatedUser.role || 'user',
+      isAdmin: isAdminUser(updatedUser),
       token: generateToken(updatedUser._id),
       message: req.body.newPassword ? 'Password updated successfully' : 'Profile updated successfully',
     });

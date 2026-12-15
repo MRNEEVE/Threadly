@@ -14,7 +14,8 @@ import {
   CheckCircle2,
   Loader2,
   Volume2,
-  VolumeX
+  VolumeX,
+  ShieldCheck
 } from 'lucide-react';
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -505,6 +506,19 @@ export default function TopBar() {
                 <p className="text-sm font-semibold text-gray-900 dark:text-white">{user?.name || 'User'}</p>
                 <p className="text-xs text-gray-500 dark:text-slate-400">{t('topbar.businessOwner', 'Business Owner')}</p>
               </div>
+
+              {(user?.isAdmin || user?.role === 'admin') && (
+                <button
+                  onClick={() => {
+                    setShowDropdown(false);
+                    navigate('/admin');
+                  }}
+                  className="w-full px-4 py-2.5 text-left text-sm text-brand-800 dark:text-emerald-300 font-semibold hover:bg-brand-50 dark:hover:bg-slate-800 flex items-center gap-2 transition-colors border-b border-gray-100 dark:border-slate-800 cursor-pointer"
+                >
+                  <ShieldCheck className="w-4 h-4" />
+                  Super Admin Panel
+                </button>
+              )}
 
               <button
                 onClick={() => {
