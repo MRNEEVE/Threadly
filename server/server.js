@@ -41,6 +41,7 @@ const allowedOrigins = [
   'http://127.0.0.1:5173',
   'https://usethreadly.com',
   'https://www.usethreadly.com',
+  'https://app.usethreadly.com',
   ...(process.env.RAILWAY_PUBLIC_DOMAIN
     ? [`https://${process.env.RAILWAY_PUBLIC_DOMAIN}`]
     : []),
@@ -49,9 +50,17 @@ const allowedOrigins = [
     : []),
 ];
 
+const allowedOriginSet = new Set(allowedOrigins);
+const netlifyOriginPattern = /^https:\/\/[a-z0-9-]+(?:--[a-z0-9-]+)?\.netlify\.app$/i;
+
 app.use(cors({
-  origin: allowedOrigins,
-  credentials: true
+  origin: (origin, callback) => {
+    if (!origin || allowedOriginSet.has(origin) || netlifyOriginPattern.test(origin)) {
+      return callback(null, true);
+    }
+    return callback(null, false);
+  },
+  credentials: true,
 }));
 app.use(express.json({
   limit: '50mb',
