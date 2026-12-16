@@ -15,6 +15,7 @@ import clsx from 'clsx';
 
 export const DEFAULT_APK_URL =
   'https://github.com/MRNEEVE/Threadly/releases/latest/download/threadly.apk';
+export const DEFAULT_PWA_URL = 'https://dancing-meringue-63be0f.netlify.app';
 
 interface ApkReleaseStatus {
   available: boolean;
@@ -35,6 +36,7 @@ function formatBytes(bytes: number | null): string {
 export function DownloadAppContent({ onClose }: { onClose?: () => void }) {
   const configuredEnvUrl = (import.meta.env.VITE_ANDROID_APK_URL as string | undefined)?.trim();
   const fallbackUrl = configuredEnvUrl || DEFAULT_APK_URL;
+  const pwaUrl = (import.meta.env.VITE_PWA_URL as string | undefined)?.trim() || DEFAULT_PWA_URL;
 
   const [status, setStatus] = useState<ApkReleaseStatus>({
     available: false,
@@ -234,18 +236,38 @@ export function DownloadAppContent({ onClose }: { onClose?: () => void }) {
       </div>
 
       {/* iPhone / iPad & Desktop PWA Note */}
-      <div className="rounded-2xl border border-brand-100 dark:border-slate-800 bg-brand-50/60 dark:bg-slate-800/80 p-4 flex items-start gap-3.5">
-        <div className="w-9 h-9 rounded-xl bg-white dark:bg-slate-900 border border-brand-200/70 dark:border-slate-700 flex items-center justify-center text-brand-800 dark:text-emerald-400 shrink-0">
-          <Share className="w-4 h-4" />
+      <div className="rounded-2xl border border-brand-100 dark:border-slate-800 bg-brand-50/60 dark:bg-slate-800/80 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
+        <div className="flex items-start gap-3.5">
+          <div className="w-9 h-9 rounded-xl bg-white dark:bg-slate-900 border border-brand-200/70 dark:border-slate-700 flex items-center justify-center text-brand-800 dark:text-emerald-400 shrink-0">
+            <Share className="w-4 h-4" />
+          </div>
+          <div className="space-y-1 text-xs">
+            <p className="font-bold text-gray-900 dark:text-white">
+              Using an iPhone, iPad, or Desktop? Install Threadly as a Web App (PWA)
+            </p>
+            <p className="text-gray-600 dark:text-slate-300 leading-relaxed">
+              Open{' '}
+              <a
+                href={pwaUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold text-brand-800 dark:text-emerald-300 underline hover:opacity-80"
+              >
+                {pwaUrl.replace(/^https?:\/\//, '')}
+              </a>{' '}
+              in Safari on iPhone/iPad, tap the <span className="font-semibold">Share</span> icon at the bottom of your screen, and select <span className="font-semibold">&ldquo;Add to Home Screen&rdquo;</span> for an instant full-screen app icon. On Chrome/Edge desktop, click the install icon in the address bar.
+            </p>
+          </div>
         </div>
-        <div className="space-y-1 text-xs">
-          <p className="font-bold text-gray-900 dark:text-white">
-            Using an iPhone, iPad, or Desktop? Install Threadly as a Web App (PWA)
-          </p>
-          <p className="text-gray-600 dark:text-slate-300 leading-relaxed">
-            Open <span className="font-semibold text-brand-800 dark:text-emerald-300">usethreadly.com</span> in Safari on iPhone/iPad, tap the <span className="font-semibold">Share</span> icon at the bottom of your screen, and select <span className="font-semibold">&ldquo;Add to Home Screen&rdquo;</span> for an instant full-screen app icon. On Chrome/Edge desktop, click the install icon in the address bar.
-          </p>
-        </div>
+        <a
+          href={pwaUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#1A3A2A] hover:bg-[#1E3F2E] text-white font-semibold text-xs shrink-0 shadow-xs transition-colors"
+        >
+          Launch Web App
+          <ExternalLink className="w-3.5 h-3.5 opacity-80" />
+        </a>
       </div>
     </div>
   );
