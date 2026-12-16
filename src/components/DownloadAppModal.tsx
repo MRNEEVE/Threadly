@@ -15,7 +15,7 @@ import clsx from 'clsx';
 
 export const DEFAULT_APK_URL =
   'https://github.com/MRNEEVE/Threadly/releases/latest/download/threadly.apk';
-export const DEFAULT_PWA_URL = 'https://dancing-meringue-63be0f.netlify.app';
+export const DEFAULT_PWA_URL = 'https://threadly-pwa.netlify.app';
 
 interface ApkReleaseStatus {
   available: boolean;
