@@ -1,330 +1,686 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/config/app_config.dart';
-import '../../../core/network/api_client.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/pakistani_phone_validator.dart';
+import '../../admin/screens/admin_dashboard_screen.dart';
 import '../../auth/providers/auth_provider.dart';
-import 'profile_edit_screen.dart';
-import 'store_settings_screen.dart';
 import 'subscription_screen.dart';
 
-class SettingsScreen extends ConsumerWidget {
+class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final authState = ref.watch(authProvider);
-    final user = authState.user;
-    final business = authState.business;
+  ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
+}
 
-    Future<void> launchLink(String url) async {
-      final uri = Uri.parse(url);
-      if (await canLaunchUrl(uri)) {
-        await launchUrl(uri, mode: LaunchMode.externalApplication);
+class _SettingsScreenState extends ConsumerState<SettingsScreen>
+    with SingleTickerProviderStateMixin {
+  late final TabController _tabCtrl;
+
+  // Tab 1: Profile
+  late final TextEditingController _nameCtrl;
+  late final TextEditingController _emailCtrl;
+  late final TextEditingController _phoneCtrl;
+  String _avatar = '';
+  bool _savingProfile = false;
+
+  // Tab 2: Business Info
+  late final TextEditingController _bizNameCtrl;
+  late final TextEditingController _bizTypeCtrl;
+  late final TextEditingController _bizCityCtrl;
+  late final TextEditingController _bizAddressCtrl;
+  late final TextEditingController _bizPhoneCtrl;
+  late final TextEditingController _bizTaxCtrl;
+  String _outfitGender = 'UNISEX';
+  String _currency = 'PKR';
+  bool _savingBiz = false;
+
+  // Tab 3: Account (Password)
+  final _currentPassCtrl = TextEditingController();
+  final _newPassCtrl = TextEditingController();
+  bool _savingPass = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _tabCtrl = TabController(length: 3, vsync: this);
+    final auth = ref.read(authProvider);
+    final user = auth.user;
+    final biz = auth.business;
+
+    _nameCtrl = TextEditingController(text: user?.name ?? '');
+    _emailCtrl = TextEditingController(text: user?.email ?? '');
+    _phoneCtrl = TextEditingController(text: user?.phone ?? '');
+    _avatar = user?.avatar ?? '';
+
+    _bizNameCtrl = TextEditingController(text: biz?.businessName ?? '');
+    _bizTypeCtrl =
+        TextEditingController(text: biz?.businessType ?? 'Retail Clothing');
+    _bizCityCtrl = TextEditingController(text: biz?.city ?? '');
+    _bizAddressCtrl = TextEditingController(text: biz?.address ?? '');
+    _bizPhoneCtrl = TextEditingController(text: biz?.phone ?? '');
+    _bizTaxCtrl = TextEditingController(text: biz?.taxNumber ?? '');
+    _outfitGender = biz?.outfitGender ?? 'UNISEX';
+    _currency = biz?.currency ?? 'PKR';
+  }
+
+  @override
+  void dispose() {
+    _tabCtrl.dispose();
+    _nameCtrl.dispose();
+    _emailCtrl.dispose();
+    _phoneCtrl.dispose();
+    _bizNameCtrl.dispose();
+    _bizTypeCtrl.dispose();
+    _bizCityCtrl.dispose();
+    _bizAddressCtrl.dispose();
+    _bizPhoneCtrl.dispose();
+    _bizTaxCtrl.dispose();
+    _currentPassCtrl.dispose();
+    _newPassCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickAvatar() async {
+    try {
+      final picker = ImagePicker();
+      final picked = await picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 512,
+        maxHeight: 512,
+        imageQuality: 75,
+      );
+      if (picked == null) return;
+      final bytes = await picked.readAsBytes();
+      final mime =
+          picked.name.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg';
+      setState(() => _avatar = 'data:$mime;base64,${base64Encode(bytes)}');
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+              content: Text('Could not pick photo: $e'),
+              backgroundColor: AppColors.danger),
+        );
       }
     }
+  }
 
-    return ListView(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+  ImageProvider? _avatarImageProvider(String src) {
+    if (src.isEmpty) return null;
+    if (src.startsWith('data:image')) {
+      try {
+        final idx = src.indexOf('base64,');
+        if (idx != -1) {
+          return MemoryImage(base64Decode(src.substring(idx + 7)));
+        }
+      } catch (_) {
+        return null;
+      }
+    }
+    return NetworkImage(src);
+  }
+
+  Future<void> _saveProfile() async {
+    final phoneErr = PakistaniPhoneValidator.validateOptional(_phoneCtrl.text);
+    if (phoneErr != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(phoneErr), backgroundColor: AppColors.danger),
+      );
+      return;
+    }
+    setState(() => _savingProfile = true);
+    final err = await ref.read(authProvider.notifier).updateProfile(
+          name: _nameCtrl.text.trim(),
+          email: _emailCtrl.text.trim(),
+          phone: _phoneCtrl.text.trim(),
+          avatar: _avatar,
+        );
+    if (!mounted) return;
+    setState(() => _savingProfile = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(err ?? 'Profile updated successfully.'),
+        backgroundColor: err == null ? AppColors.success : AppColors.danger,
+      ),
+    );
+  }
+
+  Future<void> _saveBusiness() async {
+    if (_bizNameCtrl.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Store name is required.'),
+          backgroundColor: AppColors.danger,
+        ),
+      );
+      return;
+    }
+    setState(() => _savingBiz = true);
+    final err = await ref.read(authProvider.notifier).saveBusiness(
+          businessName: _bizNameCtrl.text,
+          businessType: _bizTypeCtrl.text,
+          outfitGender: _outfitGender,
+          city: _bizCityCtrl.text,
+          currency: _currency,
+          address: _bizAddressCtrl.text,
+          phone: _bizPhoneCtrl.text,
+          taxNumber: _bizTaxCtrl.text,
+          isSetup: ref.read(authProvider).business?.isConfigured != true,
+        );
+    if (!mounted) return;
+    setState(() => _savingBiz = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(err ?? 'Business information saved.'),
+        backgroundColor: err == null ? AppColors.success : AppColors.danger,
+      ),
+    );
+  }
+
+  Future<void> _updatePassword() async {
+    if (_currentPassCtrl.text.isEmpty || _newPassCtrl.text.length < 6) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Enter current password & new password (6+ chars).'),
+          backgroundColor: AppColors.danger,
+        ),
+      );
+      return;
+    }
+    setState(() => _savingPass = true);
+    final err = await ref.read(authProvider.notifier).updateProfile(
+          currentPassword: _currentPassCtrl.text,
+          newPassword: _newPassCtrl.text,
+        );
+    if (!mounted) return;
+    setState(() => _savingPass = false);
+    if (err == null) {
+      _currentPassCtrl.clear();
+      _newPassCtrl.clear();
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(err ?? 'Password updated.'),
+        backgroundColor: err == null ? AppColors.success : AppColors.danger,
+      ),
+    );
+  }
+
+  Future<void> _launchLink(String url) async {
+    final uri = Uri.parse(url);
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final authState = ref.watch(authProvider);
+    final user = authState.user;
+
+    return Column(
       children: [
-        // ── Profile Section ────────────────────────────────────────────
-        _SectionHeader('Profile'),
-        Card(
-          margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-          child: ListTile(
-            contentPadding:
-                const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            leading: CircleAvatar(
-              radius: 28,
-              backgroundColor: AppColors.forestMuted,
-              backgroundImage: (user?.avatar.isNotEmpty ?? false)
-                  ? NetworkImage(user!.avatar)
-                  : null,
-              child: (user?.avatar.isEmpty ?? true)
-                  ? Text(
-                      (user?.name.isNotEmpty ?? false)
-                          ? user!.name[0].toUpperCase()
-                          : 'U',
-                      style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 22,
-                          fontWeight: FontWeight.w700),
-                    )
-                  : null,
-            ),
-            title: Text(user?.name ?? 'Store Owner',
-                style: const TextStyle(
-                    fontWeight: FontWeight.w700, fontSize: 16)),
-            subtitle: Text(user?.email ?? '',
-                style: const TextStyle(
-                    color: AppColors.textSecondaryLight, fontSize: 13)),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                  builder: (_) => const ProfileEditScreen()),
-            ),
+        Material(
+          color: Theme.of(context).appBarTheme.backgroundColor,
+          child: TabBar(
+            controller: _tabCtrl,
+            labelColor: Theme.of(context).colorScheme.primary,
+            indicatorColor: Theme.of(context).colorScheme.primary,
+            tabs: const [
+              Tab(text: 'Profile'),
+              Tab(text: 'Business Info'),
+              Tab(text: 'Account Settings'),
+            ],
           ),
         ),
-
-        const SizedBox(height: 8),
-
-        // ── Store Section ──────────────────────────────────────────────
-        _SectionHeader('Store'),
-        Card(
-          margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-          child: Column(
+        Expanded(
+          child: TabBarView(
+            controller: _tabCtrl,
             children: [
-              ListTile(
-                leading: const Icon(Icons.store_outlined),
-                title: Text(
-                    business?.businessName.isNotEmpty == true
-                        ? business!.businessName
-                        : 'Configure your store',
-                    style: const TextStyle(fontWeight: FontWeight.w600)),
-                subtitle: business?.isConfigured == true
-                    ? Text(
-                        '${business!.businessType}  •  ${business.city}',
-                        style: const TextStyle(fontSize: 12))
-                    : const Text('Tap to set up your store'),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (business?.outfitGender.isNotEmpty == true)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: AppColors.mintSoft,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Text(business!.outfitGender,
-                            style: const TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.forestMuted)),
+              // ── Tab 1: Profile ─────────────────────────────────────────
+              ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(18),
+                      child: Column(
+                        children: [
+                          Row(
+                            children: [
+                              CircleAvatar(
+                                radius: 34,
+                                backgroundColor: AppColors.forestDark,
+                                backgroundImage: _avatarImageProvider(_avatar),
+                                child: _avatarImageProvider(_avatar) == null
+                                    ? Text(
+                                        (user?.name.isNotEmpty ?? false)
+                                            ? user!.name[0].toUpperCase()
+                                            : 'U',
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 24,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      )
+                                    : null,
+                              ),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      user?.name ?? 'Store Owner',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 16,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      user?.email ?? '',
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        color: AppColors.textSecondaryLight,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Wrap(
+                                      spacing: 8,
+                                      children: [
+                                        OutlinedButton.icon(
+                                          onPressed: _pickAvatar,
+                                          icon: const Icon(
+                                              Icons.camera_alt_outlined,
+                                              size: 15),
+                                          label: const Text('Change Photo',
+                                              style: TextStyle(fontSize: 12)),
+                                        ),
+                                        if (_avatar.isNotEmpty)
+                                          TextButton(
+                                            onPressed: () =>
+                                                setState(() => _avatar = ''),
+                                            child: const Text('Remove',
+                                                style: TextStyle(
+                                                    color: AppColors.danger,
+                                                    fontSize: 12)),
+                                          ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                          const Divider(height: 28),
+                          TextField(
+                            controller: _nameCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'Full Name',
+                              prefixIcon: Icon(Icons.person_outline_rounded),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          TextField(
+                            controller: _emailCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'Email Address',
+                              prefixIcon: Icon(Icons.mail_outline_rounded),
+                            ),
+                            keyboardType: TextInputType.emailAddress,
+                          ),
+                          const SizedBox(height: 12),
+                          TextField(
+                            controller: _phoneCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'Phone Number',
+                              hintText: '+92 300 1234567',
+                              prefixIcon: Icon(Icons.phone_outlined),
+                            ),
+                            keyboardType: TextInputType.phone,
+                          ),
+                          const SizedBox(height: 18),
+                          SizedBox(
+                            width: double.infinity,
+                            child: ElevatedButton.icon(
+                              onPressed: _savingProfile ? null : _saveProfile,
+                              icon: _savingProfile
+                                  ? const SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(
+                                          strokeWidth: 2, color: Colors.white),
+                                    )
+                                  : const Icon(Icons.check_rounded),
+                              label: const Text('Save Changes'),
+                            ),
+                          ),
+                        ],
                       ),
-                    const SizedBox(width: 4),
-                    const Icon(Icons.chevron_right_rounded),
-                  ],
-                ),
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                      builder: (_) => const StoreSettingsScreen()),
-                ),
-              ),
-            ],
-          ),
-        ),
-
-        const SizedBox(height: 8),
-
-        // ── Subscription Section ────────────────────────────────────────
-        _SectionHeader('Subscription'),
-        Card(
-          margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-          child: ListTile(
-            leading: const Icon(Icons.workspace_premium_outlined),
-            title: const Text('Manage Plan',
-                style: TextStyle(fontWeight: FontWeight.w600)),
-            subtitle: Text(
-              user?.subscriptionTier == 'Free'
-                  ? 'Free Plan — Upgrade for unlimited features'
-                  : '${user?.subscriptionTier ?? 'Premium'} Plan',
-              style: const TextStyle(fontSize: 12),
-            ),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _PlanBadge(user?.subscriptionTier ?? 'Free'),
-                const SizedBox(width: 4),
-                const Icon(Icons.chevron_right_rounded),
-              ],
-            ),
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                  builder: (_) => const SubscriptionScreen()),
-            ),
-          ),
-        ),
-
-        const SizedBox(height: 8),
-
-        // ── App Settings Section ────────────────────────────────────────
-        _SectionHeader('App Settings'),
-        Card(
-          margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-          child: Column(
-            children: [
-              SwitchListTile(
-                secondary: const Icon(Icons.dark_mode_outlined),
-                title: const Text('Dark Mode',
-                    style: TextStyle(fontWeight: FontWeight.w600)),
-                value: user?.themeMode == 'dark',
-                onChanged: (v) => ref.read(authProvider.notifier).updateProfile(
-                      appearance: {'theme': v ? 'dark' : 'light'},
                     ),
+                  ),
+                ],
               ),
-              const Divider(height: 1, indent: 16, endIndent: 16),
-              ListTile(
-                leading: const Icon(Icons.language_outlined),
-                title: const Text('Language',
-                    style: TextStyle(fontWeight: FontWeight.w600)),
-                subtitle: Text(user?.language ?? 'English',
-                    style: const TextStyle(fontSize: 12)),
-                trailing: const Text('English only',
-                    style: TextStyle(
-                        fontSize: 11,
-                        color: AppColors.textSecondaryLight)),
+
+              // ── Tab 2: Business Information ────────────────────────────
+              ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(18),
+                      child: Column(
+                        children: [
+                          TextField(
+                            controller: _bizNameCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'Store / Boutique Name *',
+                              prefixIcon: Icon(Icons.storefront_outlined),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          TextField(
+                            controller: _bizTypeCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'Business Type',
+                              prefixIcon: Icon(Icons.category_outlined),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: DropdownButtonFormField<String>(
+                                  initialValue: ['MEN', 'WOMEN', 'KIDS', 'UNISEX']
+                                          .contains(_outfitGender)
+                                      ? _outfitGender
+                                      : 'UNISEX',
+                                  decoration: const InputDecoration(
+                                      labelText: 'Outfit Gender'),
+                                  items: ['UNISEX', 'WOMEN', 'MEN', 'KIDS']
+                                      .map((g) => DropdownMenuItem(
+                                          value: g, child: Text(g)))
+                                      .toList(),
+                                  onChanged: (v) => setState(
+                                      () => _outfitGender = v ?? 'UNISEX'),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: DropdownButtonFormField<String>(
+                                  initialValue: ['PKR', 'USD', 'EUR', 'GBP']
+                                          .contains(_currency)
+                                      ? _currency
+                                      : 'PKR',
+                                  decoration: const InputDecoration(
+                                      labelText: 'Currency'),
+                                  items: ['PKR', 'USD', 'EUR', 'GBP']
+                                      .map((c) => DropdownMenuItem(
+                                          value: c, child: Text(c)))
+                                      .toList(),
+                                  onChanged: (v) =>
+                                      setState(() => _currency = v ?? 'PKR'),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          TextField(
+                            controller: _bizCityCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'City',
+                              prefixIcon: Icon(Icons.location_city_outlined),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          TextField(
+                            controller: _bizAddressCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'Boutique Address (for receipts)',
+                              prefixIcon: Icon(Icons.location_on_outlined),
+                            ),
+                            maxLines: 2,
+                          ),
+                          const SizedBox(height: 12),
+                          TextField(
+                            controller: _bizPhoneCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'Store Phone (for receipts)',
+                              prefixIcon: Icon(Icons.call_outlined),
+                            ),
+                            keyboardType: TextInputType.phone,
+                          ),
+                          const SizedBox(height: 12),
+                          TextField(
+                            controller: _bizTaxCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'NTN / Tax Number (optional)',
+                              prefixIcon: Icon(Icons.receipt_outlined),
+                            ),
+                          ),
+                          const SizedBox(height: 18),
+                          SizedBox(
+                            width: double.infinity,
+                            child: ElevatedButton.icon(
+                              onPressed: _savingBiz ? null : _saveBusiness,
+                              icon: _savingBiz
+                                  ? const SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(
+                                          strokeWidth: 2, color: Colors.white),
+                                    )
+                                  : const Icon(Icons.save_outlined),
+                              label: const Text('Save Business Information'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
-              const Divider(height: 1, indent: 16, endIndent: 16),
-              SwitchListTile(
-                secondary: const Icon(Icons.security_outlined),
-                title: const Text('Two-Factor Auth',
-                    style: TextStyle(fontWeight: FontWeight.w600)),
-                subtitle: const Text('Extra security for login',
-                    style: TextStyle(fontSize: 12)),
-                value: user?.twoFactorEnabled ?? false,
-                onChanged: (v) => ref
-                    .read(authProvider.notifier)
-                    .updateProfile(twoFactorEnabled: v),
+
+              // ── Tab 3: Account Settings ────────────────────────────────
+              ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  // Subscription Card
+                  Card(
+                    child: ListTile(
+                      leading: const Icon(Icons.workspace_premium_outlined,
+                          color: AppColors.forestDark),
+                      title: const Text('Subscription & Billing',
+                          style: TextStyle(fontWeight: FontWeight.w700)),
+                      subtitle: Text(
+                        '${user?.subscriptionTier ?? 'Free'} Plan',
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                            builder: (_) => const SubscriptionScreen()),
+                      ),
+                    ),
+                  ),
+                  if (user?.hasAdminAccess == true) ...[
+                    const SizedBox(height: 10),
+                    Card(
+                      child: ListTile(
+                        leading: const Icon(Icons.shield_outlined,
+                            color: AppColors.forestDark),
+                        title: const Text('Super Admin Console',
+                            style: TextStyle(fontWeight: FontWeight.w700)),
+                        subtitle: const Text(
+                            'Platform users, revenue & transactions'),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) => const AdminDashboardScreen()),
+                        ),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+
+                  // Security & Appearance
+                  Card(
+                    child: Column(
+                      children: [
+                        SwitchListTile(
+                          secondary: const Icon(Icons.dark_mode_outlined),
+                          title: const Text('Dark Mode',
+                              style: TextStyle(fontWeight: FontWeight.w600)),
+                          value: user?.themeMode == 'dark',
+                          onChanged: (v) => ref
+                              .read(authProvider.notifier)
+                              .updateProfile(
+                                  appearance: {'theme': v ? 'dark' : 'light'}),
+                        ),
+                        const Divider(height: 1),
+                        SwitchListTile(
+                          secondary: const Icon(Icons.security_outlined),
+                          title: const Text('Two-Factor Auth',
+                              style: TextStyle(fontWeight: FontWeight.w600)),
+                          value: user?.twoFactorEnabled ?? false,
+                          onChanged: (v) => ref
+                              .read(authProvider.notifier)
+                              .updateProfile(twoFactorEnabled: v),
+                        ),
+                        const Divider(height: 1),
+                        ListTile(
+                          leading: const Icon(Icons.pin_outlined),
+                          title: const Text('Quick-Lock PIN',
+                              style: TextStyle(fontWeight: FontWeight.w600)),
+                          subtitle: Text(authState.hasPinConfigured
+                              ? 'PIN enabled'
+                              : 'Not configured'),
+                          trailing: const Icon(Icons.chevron_right_rounded),
+                          onTap: () => _showSetPinSheet(context),
+                        ),
+                        if (authState.biometricSupported) ...[
+                          const Divider(height: 1),
+                          SwitchListTile(
+                            secondary: const Icon(Icons.fingerprint_rounded),
+                            title: const Text('Biometric Unlock',
+                                style: TextStyle(fontWeight: FontWeight.w600)),
+                            value: authState.biometricEnabled,
+                            onChanged: (v) => ref
+                                .read(authProvider.notifier)
+                                .setBiometricEnabled(v),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+
+                  // Change Password
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('Change Password',
+                              style: TextStyle(
+                                  fontWeight: FontWeight.w700, fontSize: 14)),
+                          const SizedBox(height: 10),
+                          TextField(
+                            controller: _currentPassCtrl,
+                            obscureText: true,
+                            decoration: const InputDecoration(
+                                labelText: 'Current Password'),
+                          ),
+                          const SizedBox(height: 10),
+                          TextField(
+                            controller: _newPassCtrl,
+                            obscureText: true,
+                            decoration: const InputDecoration(
+                                labelText: 'New Password (min 6 chars)'),
+                          ),
+                          const SizedBox(height: 12),
+                          SizedBox(
+                            width: double.infinity,
+                            child: OutlinedButton(
+                              onPressed: _savingPass ? null : _updatePassword,
+                              child: const Text('Update Password'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+
+                  // Legal & Server Env
+                  Card(
+                    child: Column(
+                      children: [
+                        ListTile(
+                          leading: const Icon(Icons.gavel_outlined),
+                          title: const Text('Terms of Service'),
+                          trailing:
+                              const Icon(Icons.open_in_new_rounded, size: 16),
+                          onTap: () => _launchLink(AppConfig.termsUrl),
+                        ),
+                        const Divider(height: 1),
+                        ListTile(
+                          leading: const Icon(Icons.privacy_tip_outlined),
+                          title: const Text('Privacy Policy'),
+                          trailing:
+                              const Icon(Icons.open_in_new_rounded, size: 16),
+                          onTap: () => _launchLink(AppConfig.privacyUrl),
+                        ),
+                        const Divider(height: 1),
+                        ListTile(
+                          leading: const Icon(Icons.dns_outlined),
+                          title: const Text('API Server'),
+                          subtitle: Text(AppConfig.environmentLabel,
+                              style: const TextStyle(fontSize: 11)),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+
+                  OutlinedButton.icon(
+                    onPressed: _signOut,
+                    icon: const Icon(Icons.logout_rounded,
+                        color: AppColors.danger),
+                    label: const Text('Sign Out',
+                        style: TextStyle(color: AppColors.danger)),
+                    style: OutlinedButton.styleFrom(
+                      side: const BorderSide(color: AppColors.danger),
+                    ),
+                  ),
+                  const SizedBox(height: 32),
+                ],
               ),
             ],
           ),
         ),
-
-        const SizedBox(height: 8),
-
-        // ── Security Section ────────────────────────────────────────────
-        _SectionHeader('Security'),
-        Card(
-          margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-          child: Column(
-            children: [
-              ListTile(
-                leading: const Icon(Icons.pin_outlined),
-                title: const Text('PIN Lock',
-                    style: TextStyle(fontWeight: FontWeight.w600)),
-                subtitle: Text(
-                  authState.hasPinConfigured
-                      ? 'PIN is set'
-                      : 'No PIN configured',
-                  style: const TextStyle(fontSize: 12),
-                ),
-                trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: () => _showSetPinSheet(context, ref),
-              ),
-              if (authState.biometricSupported) ...[
-                const Divider(height: 1, indent: 16, endIndent: 16),
-                SwitchListTile(
-                  secondary: const Icon(Icons.fingerprint_rounded),
-                  title: const Text('Biometric Unlock',
-                      style: TextStyle(fontWeight: FontWeight.w600)),
-                  value: authState.biometricEnabled,
-                  onChanged: (v) => ref
-                      .read(authProvider.notifier)
-                      .setBiometricEnabled(v),
-                ),
-              ],
-            ],
-          ),
-        ),
-
-        // ── Optional Admin Overview (when role == 'admin' or isAdmin) ────
-        if (user?.hasAdminAccess == true) ...[
-          const SizedBox(height: 8),
-          _SectionHeader('Super Admin'),
-          const Card(
-            margin: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            child: _AdminOverviewCard(),
-          ),
-        ],
-
-        // ── Environment Config Toggle ───────────────────────────────────
-        const SizedBox(height: 8),
-        _SectionHeader('Server Environment'),
-        Card(
-          margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-          child: _DeveloperSection(),
-        ),
-
-        const SizedBox(height: 8),
-
-        // ── Legal Section ───────────────────────────────────────────────
-        _SectionHeader('Legal & Support'),
-        Card(
-          margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-          child: Column(
-            children: [
-              ListTile(
-                leading: const Icon(Icons.gavel_outlined),
-                title: const Text('Terms of Service',
-                    style: TextStyle(fontWeight: FontWeight.w600)),
-                trailing: const Icon(Icons.open_in_new_rounded, size: 16),
-                onTap: () => launchLink(AppConfig.termsUrl),
-              ),
-              const Divider(height: 1, indent: 16, endIndent: 16),
-              ListTile(
-                leading: const Icon(Icons.privacy_tip_outlined),
-                title: const Text('Privacy Policy',
-                    style: TextStyle(fontWeight: FontWeight.w600)),
-                trailing: const Icon(Icons.open_in_new_rounded, size: 16),
-                onTap: () => launchLink(AppConfig.privacyUrl),
-              ),
-              const Divider(height: 1, indent: 16, endIndent: 16),
-              ListTile(
-                leading: const Icon(Icons.receipt_long_outlined),
-                title: const Text('Refund Policy',
-                    style: TextStyle(fontWeight: FontWeight.w600)),
-                trailing: const Icon(Icons.open_in_new_rounded, size: 16),
-                onTap: () => launchLink(AppConfig.refundUrl),
-              ),
-              const Divider(height: 1, indent: 16, endIndent: 16),
-              const ListTile(
-                leading: Icon(Icons.info_outline_rounded),
-                title: Text('App Version',
-                    style: TextStyle(fontWeight: FontWeight.w600)),
-                trailing: Text('Threadly v1.0.0',
-                    style: TextStyle(
-                        fontSize: 12,
-                        color: AppColors.textSecondaryLight)),
-              ),
-            ],
-          ),
-        ),
-
-        const SizedBox(height: 16),
-
-        // ── Sign Out ────────────────────────────────────────────────────
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: OutlinedButton.icon(
-            onPressed: () => _signOut(context, ref),
-            icon: const Icon(Icons.logout_rounded, color: AppColors.danger),
-            label: const Text('Sign Out',
-                style: TextStyle(color: AppColors.danger)),
-            style: OutlinedButton.styleFrom(
-              side: const BorderSide(color: AppColors.danger),
-            ),
-          ),
-        ),
-
-        const SizedBox(height: 32),
       ],
     );
   }
 
-  void _showSetPinSheet(BuildContext context, WidgetRef ref) {
+  void _showSetPinSheet(BuildContext context) {
     final pinCtrl = TextEditingController();
-    showModalBottomSheet(
+    showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
       builder: (ctx) => Padding(
         padding: EdgeInsets.only(
           left: 24,
@@ -386,7 +742,7 @@ class SettingsScreen extends ConsumerWidget {
     );
   }
 
-  Future<void> _signOut(BuildContext context, WidgetRef ref) async {
+  Future<void> _signOut() async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
@@ -397,258 +753,19 @@ class SettingsScreen extends ConsumerWidget {
               onPressed: () => Navigator.pop(context, false),
               child: const Text('Cancel')),
           TextButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Sign Out',
-                  style: TextStyle(color: AppColors.danger))),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Sign Out',
+                style: TextStyle(color: AppColors.danger)),
+          ),
         ],
       ),
     );
     if (confirmed == true) {
       await ref.read(authProvider.notifier).logout();
-      if (context.mounted) {
+      if (mounted) {
         Navigator.pushNamedAndRemoveUntil(
             context, '/login', (route) => false);
       }
     }
-  }
-}
-
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader(this.title);
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 12, 16, 4),
-      child: Text(
-        title.toUpperCase(),
-        style: const TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.w700,
-          color: AppColors.textSecondaryLight,
-          letterSpacing: 0.8,
-        ),
-      ),
-    );
-  }
-}
-
-class _PlanBadge extends StatelessWidget {
-  const _PlanBadge(this.tier);
-  final String tier;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = tier == 'Annual'
-        ? const Color(0xFF7C3AED)
-        : tier == 'Premium'
-            ? const Color(0xFFD97706)
-            : AppColors.textSecondaryLight;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Text(
-        tier,
-        style: TextStyle(
-            fontSize: 11, fontWeight: FontWeight.w700, color: color),
-      ),
-    );
-  }
-}
-
-class _DeveloperSection extends ConsumerStatefulWidget {
-  @override
-  ConsumerState<_DeveloperSection> createState() => _DeveloperSectionState();
-}
-
-class _DeveloperSectionState extends ConsumerState<_DeveloperSection> {
-  final _customUrlCtrl = TextEditingController();
-  AppEnvironment _env = AppConfig.currentEnvironment;
-
-  @override
-  void initState() {
-    super.initState();
-    _customUrlCtrl.text = AppConfig.customUrl ?? '';
-    _env = AppConfig.currentEnvironment;
-  }
-
-  @override
-  void dispose() {
-    _customUrlCtrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text('API Environment',
-              style: TextStyle(fontWeight: FontWeight.w700)),
-          const SizedBox(height: 8),
-          DropdownButtonFormField<AppEnvironment>(
-            initialValue: _env,
-            items: AppEnvironment.values
-                .map((e) => DropdownMenuItem(
-                      value: e,
-                      child: Text(switch (e) {
-                        AppEnvironment.production =>
-                          'Production (usethreadly.com)',
-                        AppEnvironment.localWeb =>
-                          'Local Dev (localhost:5000)',
-                        AppEnvironment.localAndroidEmulator =>
-                          'Android Emulator (10.0.2.2:5000)',
-                      }),
-                    ))
-                .toList(),
-            onChanged: (v) => setState(() => _env = v!),
-          ),
-          const SizedBox(height: 10),
-          TextField(
-            controller: _customUrlCtrl,
-            decoration: const InputDecoration(
-              labelText: 'Custom Base URL (overrides env)',
-              hintText: 'https://my-dev-server.com',
-            ),
-          ),
-          const SizedBox(height: 10),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton(
-              onPressed: () async {
-                if (_customUrlCtrl.text.trim().isNotEmpty) {
-                  await AppConfig.setCustomUrl(_customUrlCtrl.text.trim());
-                } else {
-                  await AppConfig.setEnvironment(_env);
-                }
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('API: ${AppConfig.environmentLabel}'),
-                      backgroundColor: AppColors.success,
-                    ),
-                  );
-                }
-              },
-              child: const Text('Apply'),
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text('Current: ${AppConfig.environmentLabel}',
-              style: const TextStyle(
-                  fontSize: 11, color: AppColors.textSecondaryLight)),
-        ],
-      ),
-    );
-  }
-}
-
-class _AdminOverviewCard extends StatefulWidget {
-  const _AdminOverviewCard();
-
-  @override
-  State<_AdminOverviewCard> createState() => _AdminOverviewCardState();
-}
-
-class _AdminOverviewCardState extends State<_AdminOverviewCard> {
-  bool _loading = true;
-  Map<String, dynamic>? _overview;
-  String? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
-      final res = await ApiClient.get('/api/admin/overview');
-      if (mounted) {
-        setState(() {
-          _overview = res is Map<String, dynamic> ? res : null;
-          _loading = false;
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _error = e.toString();
-          _loading = false;
-        });
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(Icons.admin_panel_settings_outlined,
-                  color: AppColors.forestDark, size: 20),
-              const SizedBox(width: 8),
-              const Expanded(
-                child: Text(
-                  'Platform Admin Overview',
-                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
-                ),
-              ),
-              IconButton(
-                onPressed: _load,
-                icon: const Icon(Icons.refresh_rounded, size: 18),
-                visualDensity: VisualDensity.compact,
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          if (_loading)
-            const Center(
-              child: Padding(
-                padding: EdgeInsets.all(8),
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
-            )
-          else if (_error != null)
-            Text(
-              _error!,
-              style: const TextStyle(fontSize: 12, color: AppColors.danger),
-            )
-          else if (_overview == null || _overview!.isEmpty)
-            const Text(
-              'No admin metrics available.',
-              style: TextStyle(fontSize: 12, color: AppColors.textSecondaryLight),
-            )
-          else
-            Wrap(
-              spacing: 12,
-              runSpacing: 8,
-              children: _overview!.entries
-                  .take(6)
-                  .map(
-                    (e) => Chip(
-                      label: Text('${e.key}: ${e.value}',
-                          style: const TextStyle(fontSize: 11)),
-                    ),
-                  )
-                  .toList(),
-            ),
-        ],
-      ),
-    );
   }
 }

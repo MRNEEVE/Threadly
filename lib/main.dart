@@ -6,6 +6,7 @@ import 'core/config/app_config.dart';
 import 'core/storage/offline_cache_service.dart';
 import 'core/theme/app_theme.dart';
 import 'core/widgets/threadly_logo.dart';
+import 'features/admin/screens/admin_dashboard_screen.dart';
 import 'features/auth/providers/auth_provider.dart';
 import 'features/auth/screens/forgot_password_screen.dart';
 import 'features/auth/screens/home_shell.dart';
@@ -89,6 +90,7 @@ class _ThreadlyAppState extends ConsumerState<ThreadlyApp>
         '/subscription': (_) => const SubscriptionScreen(),
         '/store-settings': (_) => const StoreSettingsScreen(),
         '/profile-edit': (_) => const ProfileEditScreen(),
+        '/admin': (_) => const AdminDashboardScreen(),
       },
     );
   }

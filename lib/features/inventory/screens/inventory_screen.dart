@@ -19,6 +19,7 @@ class InventoryScreen extends ConsumerStatefulWidget {
 
 class _InventoryScreenState extends ConsumerState<InventoryScreen> {
   final _searchCtrl = TextEditingController();
+  bool _isGridView = false;
 
   @override
   void initState() {
@@ -198,6 +199,58 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                 ),
               ),
 
+            // Header row + Grid/List toggle + Add Product
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Inventory Control',
+                            style: Theme.of(context)
+                                .textTheme
+                                .titleLarge
+                                ?.copyWith(fontWeight: FontWeight.w800),
+                          ),
+                          Text(
+                            '${state.inStockCount} in stock • ${state.lowStockCount} low • ${state.outOfStockCount} out',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: AppColors.textSecondaryLight,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      icon: Icon(_isGridView
+                          ? Icons.view_list_rounded
+                          : Icons.grid_view_rounded),
+                      tooltip: _isGridView ? 'List View' : 'Grid View',
+                      onPressed: () =>
+                          setState(() => _isGridView = !_isGridView),
+                    ),
+                    const SizedBox(width: 4),
+                    ElevatedButton.icon(
+                      onPressed: atFreeLimit
+                          ? () => Navigator.pushNamed(context, '/subscription')
+                          : _openAddProduct,
+                      icon: const Icon(Icons.add_rounded, size: 18),
+                      label: Text(atFreeLimit ? 'Upgrade' : 'Add Product'),
+                      style: ElevatedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 10),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+
             // Search + filter row
             SliverPadding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
@@ -208,7 +261,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                       child: TextField(
                         controller: _searchCtrl,
                         decoration: InputDecoration(
-                          hintText: 'Search products, SKU, category...',
+                          hintText: 'Search by name, SKU or category...',
                           prefixIcon: const Icon(Icons.search, size: 20),
                           suffixIcon: _searchCtrl.text.isNotEmpty
                               ? IconButton(
@@ -238,54 +291,38 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
               ),
             ),
 
-            // Collection chips
+            // Stock Filter Tabs (All, In Stock, Low Stock, Out of Stock)
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 10, 0, 0),
                 child: SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: Row(
-                    children: ['All', 'MEN', 'WOMEN', 'KIDS', 'UNISEX']
-                        .map((c) {
-                      final selected = state.selectedCollection == c;
+                    children: [
+                      ('All', 'All (${state.totalProducts})'),
+                      ('In Stock', 'In Stock (${state.inStockCount})'),
+                      ('Low Stock', 'Low Stock (${state.lowStockCount})'),
+                      ('Out of Stock', 'Out of Stock (${state.outOfStockCount})'),
+                    ].map((entry) {
+                      final selected = state.selectedStockFilter == entry.$1;
                       return Padding(
                         padding: const EdgeInsets.only(right: 8),
                         child: ChoiceChip(
-                          label: Text(c),
+                          label: Text(entry.$2),
                           selected: selected,
                           selectedColor: AppColors.forestDark,
                           labelStyle: TextStyle(
-                            color: selected ? Colors.white : null,
+                            color: (selected ? Colors.white : (Theme.of(context).brightness == Brightness.dark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight)),
                             fontWeight: FontWeight.w600,
                             fontSize: 12,
                           ),
                           onSelected: (_) => ref
                               .read(inventoryProvider.notifier)
-                              .setCollection(c),
+                              .setStockFilter(entry.$1),
                         ),
                       );
                     }).toList(),
                   ),
-                ),
-              ),
-            ),
-
-            // Stats row
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-              sliver: SliverToBoxAdapter(
-                child: Wrap(
-                  spacing: 8,
-                  children: [
-                    _StatChip(
-                        '${state.totalProducts} total', AppColors.textSecondaryLight),
-                    if (state.lowStockCount > 0)
-                      _StatChip(
-                          '${state.lowStockCount} low stock', AppColors.warning),
-                    if (state.outOfStockCount > 0)
-                      _StatChip(
-                          '${state.outOfStockCount} out of stock', AppColors.danger),
-                  ],
                 ),
               ),
             ),
@@ -321,34 +358,114 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                   ),
                 ),
               )
-            else
+            else if (_isGridView)
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
                 sliver: SliverGrid(
                   gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: crossAxisCount,
                     crossAxisSpacing: 12,
                     mainAxisSpacing: 12,
-                    childAspectRatio: 0.78,
+                    childAspectRatio: 0.68,
                   ),
                   delegate: SliverChildBuilderDelegate(
                     (_, i) => _ProductCard(
                       product: filtered[i],
                       onTap: () => _showProductDetail(filtered[i]),
+                      onDelta: (delta) async {
+                        final next = (filtered[i].stock + delta).clamp(0, 99999);
+                        await ref
+                            .read(inventoryProvider.notifier)
+                            .updateStock(filtered[i].id, next);
+                      },
                     ),
                     childCount: filtered.length,
                   ),
                 ),
+              )
+            else
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+                sliver: SliverList.separated(
+                  itemCount: filtered.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 8),
+                  itemBuilder: (_, i) {
+                    final p = filtered[i];
+                    final isOut = p.stock <= 0;
+                    final isLow = p.stock > 0 && p.stock <= 10;
+                    final statusColor = isOut
+                        ? AppColors.danger
+                        : (isLow ? AppColors.warning : AppColors.success);
+                    return Card(
+                      child: ListTile(
+                        leading: ClipRRect(
+                          borderRadius: BorderRadius.circular(10),
+                          child: SizedBox(
+                            width: 46,
+                            height: 46,
+                            child: ProductImageWidget(
+                              image: p.image,
+                              category: p.category,
+                              showCategoryLabel: false,
+                            ),
+                          ),
+                        ),
+                        title: Text(
+                          p.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              fontWeight: FontWeight.w700, fontSize: 13),
+                        ),
+                        subtitle: Text(
+                          '${p.productId} • ${p.category} • ${p.stockStatus}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 11, color: statusColor),
+                        ),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              icon: const Icon(Icons.remove_circle_outline,
+                                  size: 20),
+                              visualDensity: VisualDensity.compact,
+                              onPressed: p.stock > 0
+                                  ? () => ref
+                                      .read(inventoryProvider.notifier)
+                                      .updateStock(p.id, p.stock - 1)
+                                  : null,
+                            ),
+                            Container(
+                              constraints: const BoxConstraints(minWidth: 32),
+                              alignment: Alignment.center,
+                              child: Text(
+                                '${p.stock}',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 14,
+                                  color: statusColor,
+                                ),
+                              ),
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.add_circle_outline,
+                                  size: 20, color: AppColors.forestDark),
+                              visualDensity: VisualDensity.compact,
+                              onPressed: () => ref
+                                  .read(inventoryProvider.notifier)
+                                  .updateStock(p.id, p.stock + 1),
+                            ),
+                          ],
+                        ),
+                        onTap: () => _showProductDetail(p),
+                      ),
+                    );
+                  },
+                ),
               ),
           ],
         ),
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _openAddProduct,
-        backgroundColor: AppColors.forestDark,
-        foregroundColor: Colors.white,
-        icon: const Icon(Icons.add_rounded),
-        label: const Text('Add Product'),
       ),
     );
   }
@@ -357,9 +474,14 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
 // ── Product Card ──────────────────────────────────────────────────────────
 
 class _ProductCard extends StatelessWidget {
-  const _ProductCard({required this.product, required this.onTap});
+  const _ProductCard({
+    required this.product,
+    required this.onTap,
+    required this.onDelta,
+  });
   final ProductModel product;
   final VoidCallback onTap;
+  final ValueChanged<int> onDelta;
 
   @override
   Widget build(BuildContext context) {
@@ -457,6 +579,32 @@ class _ProductCard extends StatelessWidget {
                         ),
                       ],
                     ),
+                    const SizedBox(height: 6),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        InkWell(
+                          onTap: product.stock > 0 ? () => onDelta(-1) : null,
+                          child: const Padding(
+                            padding: EdgeInsets.all(4),
+                            child: Icon(Icons.remove_circle_outline, size: 18),
+                          ),
+                        ),
+                        Text(
+                          '${product.stock} in stock',
+                          style: const TextStyle(
+                              fontSize: 11, fontWeight: FontWeight.w700),
+                        ),
+                        InkWell(
+                          onTap: () => onDelta(1),
+                          child: const Padding(
+                            padding: EdgeInsets.all(4),
+                            child: Icon(Icons.add_circle_outline,
+                                size: 18, color: AppColors.forestDark),
+                          ),
+                        ),
+                      ],
+                    ),
                   ],
                 ),
               ),
@@ -464,27 +612,6 @@ class _ProductCard extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-// ── Stat Chip ─────────────────────────────────────────────────────────────
-
-class _StatChip extends StatelessWidget {
-  const _StatChip(this.label, this.color);
-  final String label;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Chip(
-      label: Text(label,
-          style: TextStyle(
-              fontSize: 11, color: color, fontWeight: FontWeight.w600)),
-      backgroundColor: color.withValues(alpha: 0.08),
-      side: BorderSide(color: color.withValues(alpha: 0.2)),
-      padding: const EdgeInsets.symmetric(horizontal: 4),
-      visualDensity: VisualDensity.compact,
     );
   }
 }

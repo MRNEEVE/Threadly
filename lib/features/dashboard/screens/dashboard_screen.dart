@@ -5,6 +5,8 @@ import 'package:intl/intl.dart';
 
 import '../../../core/constants/apparel_constants.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../auth/providers/auth_provider.dart';
+import '../../auth/providers/navigation_provider.dart';
 import '../models/dashboard_stats.dart';
 import '../providers/dashboard_provider.dart';
 
@@ -24,9 +26,23 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     });
   }
 
+  String _greeting() {
+    final hour = DateTime.now().hour;
+    if (hour < 12) return 'Good Morning';
+    if (hour < 17) return 'Good Afternoon';
+    return 'Good Evening';
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(dashboardProvider);
+    final authState = ref.watch(authProvider);
+    final userName = authState.user?.name.isNotEmpty == true
+        ? authState.user!.name
+        : 'Store Owner';
+    final storeName = authState.business?.businessName.isNotEmpty == true
+        ? authState.business!.businessName
+        : 'Threadly Boutique';
 
     return RefreshIndicator(
       onRefresh: () =>
@@ -38,10 +54,173 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               child: _OfflineBanner(),
             ),
 
+          // Dark Green Boutique Hero Banner
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+              child: Container(
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [
+                      AppColors.forestDeep,
+                      AppColors.forestDark,
+                      AppColors.forestPrimary,
+                    ],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  borderRadius: BorderRadius.circular(22),
+                  boxShadow: [
+                    BoxShadow(
+                      color: AppColors.forestDark.withValues(alpha: 0.22),
+                      blurRadius: 16,
+                      offset: const Offset(0, 6),
+                    ),
+                  ],
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 5),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.16)),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.storefront_rounded,
+                                  size: 13, color: Color(0xFF6EE7B7)),
+                              const SizedBox(width: 5),
+                              Text(
+                                storeName,
+                                style: const TextStyle(
+                                  color: Color(0xFFA7F3D0),
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 5),
+                          decoration: BoxDecoration(
+                            color: AppColors.emeraldAccent.withValues(alpha: 0.2),
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(
+                                color: AppColors.emeraldAccent
+                                    .withValues(alpha: 0.35)),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.circle,
+                                  size: 8, color: Color(0xFF34D399)),
+                              SizedBox(width: 5),
+                              Text(
+                                'Store Live & Open',
+                                style: TextStyle(
+                                  color: Color(0xFFD1FAE5),
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 5),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.2),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(
+                            DateFormat('EEE, dd MMM yyyy')
+                                .format(DateTime.now()),
+                            style: const TextStyle(
+                              color: Color(0xFFD1D5DB),
+                              fontSize: 11,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      '${_greeting()}, $userName',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.3,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Here is your live boutique performance, inventory health & AI outlook.',
+                      style: TextStyle(
+                        color: Color(0xCCFFFFFF),
+                        fontSize: 12,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        ElevatedButton.icon(
+                          onPressed: () => ref
+                              .read(activeModuleProvider.notifier)
+                              .state = AppModule.pos,
+                          icon: const Icon(Icons.point_of_sale_rounded, size: 16),
+                          label: const Text('Open POS Counter'),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.white,
+                            foregroundColor: AppColors.forestDark,
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 14, vertical: 10),
+                          ),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: () => ref
+                              .read(activeModuleProvider.notifier)
+                              .state = AppModule.aiAssistant,
+                          icon: const Icon(Icons.auto_awesome_rounded,
+                              size: 16, color: Colors.white),
+                          label: const Text('Ask AI Assistant',
+                              style: TextStyle(color: Colors.white)),
+                          style: OutlinedButton.styleFrom(
+                            side: BorderSide(
+                                color: Colors.white.withValues(alpha: 0.3)),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 14, vertical: 10),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+
           // Period selector
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
               child: Row(
                 children: [7, 15, 30].map((days) {
                   final selected = state.periodDays == days;
@@ -52,7 +231,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       selected: selected,
                       selectedColor: AppColors.forestDark,
                       labelStyle: TextStyle(
-                        color: selected ? Colors.white : null,
+                        color: (selected ? Colors.white : (Theme.of(context).brightness == Brightness.dark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight)),
                         fontWeight: FontWeight.w600,
                         fontSize: 12,
                       ),
@@ -66,16 +245,16 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             ),
           ),
 
-          // KPI cards
+          // 4 KPI cards with module shortcuts
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
             sliver: SliverGrid(
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount:
                     MediaQuery.sizeOf(context).width >= 720 ? 4 : 2,
                 crossAxisSpacing: 12,
                 mainAxisSpacing: 12,
-                childAspectRatio: 1.5,
+                childAspectRatio: 1.38,
               ),
               delegate: SliverChildListDelegate([
                 _KpiCard(
@@ -83,6 +262,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   value: ApparelConstants.formatCurrency(
                       state.stats.todaySales),
                   subtitle: '${state.stats.todayOrdersCount} orders',
+                  shortcutLabel: '+ Add',
+                  onTap: () => ref
+                      .read(activeModuleProvider.notifier)
+                      .state = AppModule.pos,
                   icon: Icons.today_rounded,
                   iconColor: AppColors.success,
                   badge: state.stats.todayGrowth != 0
@@ -94,15 +277,25 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   title: 'Total Revenue',
                   value: ApparelConstants.formatCurrency(
                       state.stats.totalRevenue),
-                  subtitle: '${state.stats.totalSalesCount} sales total',
+                  subtitle: '${state.stats.totalSalesCount} orders',
+                  shortcutLabel: 'History ›',
+                  onTap: () => ref
+                      .read(activeModuleProvider.notifier)
+                      .state = AppModule.sales,
                   icon: Icons.bar_chart_rounded,
                   iconColor: AppColors.info,
                   isLoading: state.isLoading,
                 ),
                 _KpiCard(
-                  title: 'Inventory',
+                  title: 'Clothing Catalog',
                   value: state.stats.totalProducts.toString(),
-                  subtitle: 'products',
+                  subtitle: state.stats.lowStockCount > 0
+                      ? '${state.stats.lowStockCount} low stock'
+                      : 'All stocked',
+                  shortcutLabel: 'Inventory ›',
+                  onTap: () => ref
+                      .read(activeModuleProvider.notifier)
+                      .state = AppModule.inventory,
                   icon: Icons.inventory_2_rounded,
                   iconColor: AppColors.warning,
                   badge: state.stats.lowStockCount > 0
@@ -111,10 +304,14 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   isLoading: state.isLoading,
                 ),
                 _KpiCard(
-                  title: 'AI Predicted',
+                  title: 'Predicted Sales',
                   value: ApparelConstants.formatCurrency(
                       state.stats.predictedSales),
-                  subtitle: 'next ${state.stats.periodDays} days',
+                  subtitle: '7-day AI forecast',
+                  shortcutLabel: 'Insights ›',
+                  onTap: () => ref
+                      .read(activeModuleProvider.notifier)
+                      .state = AppModule.predictions,
                   icon: Icons.auto_awesome_rounded,
                   iconColor: const Color(0xFF8B5CF6),
                   isLoading: state.isLoading,
@@ -198,6 +395,8 @@ class _KpiCard extends StatelessWidget {
     required this.subtitle,
     required this.icon,
     required this.iconColor,
+    this.shortcutLabel,
+    this.onTap,
     this.badge,
     this.isLoading = false,
   });
@@ -207,57 +406,89 @@ class _KpiCard extends StatelessWidget {
   final String subtitle;
   final IconData icon;
   final Color iconColor;
+  final String? shortcutLabel;
+  final VoidCallback? onTap;
   final Widget? badge;
   final bool isLoading;
 
   @override
   Widget build(BuildContext context) {
     return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 32,
-                  height: 32,
-                  decoration: BoxDecoration(
-                    color: iconColor.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(8),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 30,
+                    height: 30,
+                    decoration: BoxDecoration(
+                      color: iconColor.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Icon(icon, color: iconColor, size: 17),
                   ),
-                  child: Icon(icon, color: iconColor, size: 18),
-                ),
-                const Spacer(),
-                ?badge,
-              ],
-            ),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                isLoading
-                    ? _shimmerBox(80, 20)
-                    : Text(
-                        value,
-                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                  const Spacer(),
+                  ?badge,
+                ],
+              ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  isLoading
+                      ? _shimmerBox(80, 20)
+                      : Text(
+                          value,
+                          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w800,
+                              ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                  const SizedBox(height: 3),
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 11,
+                    ),
+                  ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                color: AppColors.textSecondaryLight,
+                                fontSize: 10,
+                              ),
+                        ),
                       ),
-                const SizedBox(height: 2),
-                Text(
-                  title,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: AppColors.textSecondaryLight,
-                        fontSize: 11,
-                      ),
-                ),
-              ],
-            ),
-          ],
+                      if (shortcutLabel != null)
+                        Text(
+                          shortcutLabel!,
+                          style: const TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.forestDark,
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );

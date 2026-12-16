@@ -64,6 +64,28 @@ class _POSScreenState extends ConsumerState<POSScreen> {
     );
   }
 
+  void _showManualGarmentSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (_) => const _ManualGarmentSheet(),
+    );
+  }
+
+  void _showPosAiSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (_) => const _PosAiAssistantSheet(),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(posProvider);
@@ -90,6 +112,8 @@ class _POSScreenState extends ConsumerState<POSScreen> {
               child: _ProductsPanel(
                 onProductTap: _showProductAddSheet,
                 onHeldTap: _showHeldSalesSheet,
+                onManualTap: _showManualGarmentSheet,
+                onAiTap: _showPosAiSheet,
               ),
             ),
             const VerticalDivider(width: 1),
@@ -106,6 +130,8 @@ class _POSScreenState extends ConsumerState<POSScreen> {
       body: _ProductsPanel(
         onProductTap: _showProductAddSheet,
         onHeldTap: _showHeldSalesSheet,
+        onManualTap: _showManualGarmentSheet,
+        onAiTap: _showPosAiSheet,
       ),
       floatingActionButton: state.cart.isNotEmpty
           ? FloatingActionButton.extended(
@@ -140,9 +166,13 @@ class _ProductsPanel extends ConsumerStatefulWidget {
   const _ProductsPanel({
     required this.onProductTap,
     required this.onHeldTap,
+    required this.onManualTap,
+    required this.onAiTap,
   });
   final void Function(POSProduct) onProductTap;
   final VoidCallback onHeldTap;
+  final VoidCallback onManualTap;
+  final VoidCallback onAiTap;
 
   @override
   ConsumerState<_ProductsPanel> createState() => _ProductsPanelState();
@@ -201,8 +231,62 @@ class _ProductsPanelState extends ConsumerState<_ProductsPanel> {
       onRefresh: () => ref.read(posProvider.notifier).loadPOSData(),
       child: CustomScrollView(
         slivers: [
+          // Boutique Retail Terminal Header
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: AppColors.forestDark,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.storefront_rounded,
+                            size: 13, color: Color(0xFF6EE7B7)),
+                        SizedBox(width: 5),
+                        Text(
+                          'COUNTER 1',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.6,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  ActionChip(
+                    avatar: const Icon(Icons.auto_awesome_rounded,
+                        size: 15, color: AppColors.forestDark),
+                    label: const Text('AI Assistant',
+                        style: TextStyle(
+                            fontSize: 11, fontWeight: FontWeight.w700)),
+                    onPressed: widget.onAiTap,
+                  ),
+                  ActionChip(
+                    avatar: const Icon(Icons.add_box_outlined,
+                        size: 15, color: AppColors.forestDark),
+                    label: const Text('Manual Garment',
+                        style: TextStyle(
+                            fontSize: 11, fontWeight: FontWeight.w700)),
+                    onPressed: widget.onManualTap,
+                  ),
+                ],
+              ),
+            ),
+          ),
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
             sliver: SliverToBoxAdapter(
               child: Row(
                 children: [
@@ -702,6 +786,7 @@ class _CartPanel extends ConsumerWidget {
               const Divider(height: 1),
               _CustomerRow(),
               _DiscountTaxRow(),
+              _PaymentMethodSection(),
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 child: Column(
@@ -790,7 +875,8 @@ class _CartPanel extends ConsumerWidget {
                               child: CircularProgressIndicator(
                                   strokeWidth: 2, color: Colors.white))
                           : const Icon(Icons.check_circle_rounded, size: 18),
-                      label: const Text('Checkout'),
+                      label: Text(
+                          'Complete Sale (${ApparelConstants.formatCurrency(state.grandTotal)})'),
                     ),
                   ),
                 ],
@@ -1305,6 +1391,432 @@ class _HeldSalesSheet extends ConsumerWidget {
                 },
               ),
             ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PaymentMethodSection extends ConsumerStatefulWidget {
+  @override
+  ConsumerState<_PaymentMethodSection> createState() =>
+      _PaymentMethodSectionState();
+}
+
+class _PaymentMethodSectionState extends ConsumerState<_PaymentMethodSection> {
+  final _mobileCtrl = TextEditingController();
+  final _trxCtrl = TextEditingController();
+  final _cashCtrl = TextEditingController();
+  final _cardRefCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _mobileCtrl.dispose();
+    _trxCtrl.dispose();
+    _cashCtrl.dispose();
+    _cardRefCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = ref.watch(posProvider);
+    final notifier = ref.read(posProvider.notifier);
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: ['Cash', 'Card/Raast', 'Easypaisa'].map((method) {
+                final selected = state.paymentMethod == method;
+                return Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: ChoiceChip(
+                    label: Text(method),
+                    selected: selected,
+                    selectedColor: AppColors.forestDark,
+                    labelStyle: TextStyle(
+                      color: (selected ? Colors.white : (Theme.of(context).brightness == Brightness.dark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight)),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                    ),
+                    onSelected: (_) => notifier.setPaymentMethod(method),
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+          const SizedBox(height: 6),
+          if (state.paymentMethod == 'Easypaisa')
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _mobileCtrl,
+                    keyboardType: TextInputType.phone,
+                    decoration: const InputDecoration(
+                      labelText: 'Sender Mobile #',
+                      hintText: '0300...',
+                      isDense: true,
+                    ),
+                    onChanged: (v) => notifier.setEasypaisaDetails(mobile: v),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextField(
+                    controller: _trxCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Easypaisa Trx ID',
+                      isDense: true,
+                    ),
+                    onChanged: (v) => notifier.setEasypaisaDetails(trxId: v),
+                  ),
+                ),
+              ],
+            )
+          else if (state.paymentMethod == 'Cash')
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _cashCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Cash Tendered (Rs.)',
+                      isDense: true,
+                    ),
+                    onChanged: (v) =>
+                        notifier.setCashTendered(double.tryParse(v) ?? 0),
+                  ),
+                ),
+                if (state.changeDue > 0) ...[
+                  const SizedBox(width: 10),
+                  Text(
+                    'Change: ${ApparelConstants.formatCurrency(state.changeDue)}',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 12,
+                      color: AppColors.success,
+                    ),
+                  ),
+                ],
+              ],
+            )
+          else
+            TextField(
+              controller: _cardRefCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Card / Raast Ref # (optional)',
+                isDense: true,
+              ),
+              onChanged: notifier.setCardReference,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ManualGarmentSheet extends ConsumerStatefulWidget {
+  const _ManualGarmentSheet();
+
+  @override
+  ConsumerState<_ManualGarmentSheet> createState() =>
+      _ManualGarmentSheetState();
+}
+
+class _ManualGarmentSheetState extends ConsumerState<_ManualGarmentSheet> {
+  final _nameCtrl = TextEditingController();
+  final _priceCtrl = TextEditingController();
+  final _qtyCtrl = TextEditingController(text: '1');
+  String _category = 'Custom Garment';
+  String _size = 'Standard';
+  bool _saveToInventory = false;
+  bool _submitting = false;
+
+  static const _presets = [
+    ('Suit Alteration / Fitting', 'Alteration & Tailoring', 350.0),
+    ('Pico / Interlock', 'Alteration & Tailoring', 150.0),
+    ('Unlisted Lawn Kurti', 'Kurtis', 1850.0),
+    ('Unlisted Lawn 3-Piece', 'Unstitched', 3200.0),
+  ];
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _priceCtrl.dispose();
+    _qtyCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(
+        left: 20,
+        right: 20,
+        top: 18,
+        bottom: MediaQuery.viewInsetsOf(context).bottom + 20,
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Add Manual Garment / Service',
+                style: Theme.of(context)
+                    .textTheme
+                    .titleMedium
+                    ?.copyWith(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: _presets.map((p) {
+                return ActionChip(
+                  label: Text('${p.$1} (${p.$3.toInt()})',
+                      style: const TextStyle(fontSize: 11)),
+                  onPressed: () {
+                    setState(() {
+                      _nameCtrl.text = p.$1;
+                      _category = p.$2;
+                      _priceCtrl.text = p.$3.toStringAsFixed(0);
+                    });
+                  },
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _nameCtrl,
+              decoration: const InputDecoration(labelText: 'Item Name *'),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  flex: 2,
+                  child: TextField(
+                    controller: _priceCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                        labelText: 'Price (PKR) *', prefixText: 'Rs. '),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextField(
+                    controller: _qtyCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(labelText: 'Qty'),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            DropdownButtonFormField<String>(
+              initialValue: _size,
+              decoration: const InputDecoration(labelText: 'Size'),
+              items: ['Standard', 'Free Size', 'S', 'M', 'L', 'XL']
+                  .map((s) => DropdownMenuItem(value: s, child: Text(s)))
+                  .toList(),
+              onChanged: (v) => setState(() => _size = v ?? 'Standard'),
+            ),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Also save to Store Inventory',
+                  style: TextStyle(fontSize: 13)),
+              value: _saveToInventory,
+              onChanged: (v) => setState(() => _saveToInventory = v ?? false),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                onPressed: _submitting
+                    ? null
+                    : () async {
+                        final name = _nameCtrl.text.trim();
+                        final price = double.tryParse(_priceCtrl.text) ?? 0;
+                        final qty = int.tryParse(_qtyCtrl.text) ?? 1;
+                        if (name.isEmpty || price <= 0) return;
+                        setState(() => _submitting = true);
+                        final err = await ref
+                            .read(posProvider.notifier)
+                            .addManualGarment(
+                              name: name,
+                              category: _category,
+                              price: price,
+                              qty: qty,
+                              size: _size,
+                              saveToInventory: _saveToInventory,
+                            );
+                        if (!context.mounted) return;
+                        setState(() => _submitting = false);
+                        if (err != null) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text(err)));
+                        } else {
+                          Navigator.pop(context);
+                        }
+                      },
+                child: const Text('Add to Cart'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PosAiAssistantSheet extends ConsumerStatefulWidget {
+  const _PosAiAssistantSheet();
+
+  @override
+  ConsumerState<_PosAiAssistantSheet> createState() =>
+      _PosAiAssistantSheetState();
+}
+
+class _PosAiAssistantSheetState extends ConsumerState<_PosAiAssistantSheet> {
+  final _cmdCtrl = TextEditingController();
+  String _reply =
+      'Ask me to suggest add-on items for the cart, find garments, or check stock.';
+  List<POSProduct> _recs = [];
+  bool _loading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadRecs();
+  }
+
+  @override
+  void dispose() {
+    _cmdCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadRecs() async {
+    final recs = await ref.read(posProvider.notifier).fetchAiRecommendations();
+    if (mounted) setState(() => _recs = recs);
+  }
+
+  Future<void> _runCommand() async {
+    final cmd = _cmdCtrl.text.trim();
+    if (cmd.isEmpty) return;
+    _cmdCtrl.clear();
+    setState(() => _loading = true);
+    try {
+      final res = await ref.read(posProvider.notifier).runPosAiAction(cmd);
+      if (mounted) {
+        setState(() {
+          _reply = (res['reply'] ?? res['message'] ?? 'Done.').toString();
+          _loading = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _reply = 'AI POS request failed: $e';
+          _loading = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(
+        left: 20,
+        right: 20,
+        top: 18,
+        bottom: MediaQuery.viewInsetsOf(context).bottom + 20,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.auto_awesome_rounded,
+                  color: AppColors.forestDark),
+              const SizedBox(width: 8),
+              Text('AI POS Assistant',
+                  style: Theme.of(context)
+                      .textTheme
+                      .titleMedium
+                      ?.copyWith(fontWeight: FontWeight.w700)),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: AppColors.mintSoft,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: _loading
+                ? const Center(child: CircularProgressIndicator())
+                : Text(_reply, style: const TextStyle(fontSize: 13)),
+          ),
+          if (_recs.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            const Text('Smart Upsell Suggestions',
+                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+            const SizedBox(height: 6),
+            SizedBox(
+              height: 44,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                children: _recs.map((p) {
+                  return Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ActionChip(
+                      label: Text(
+                          '+ ${p.name} (${ApparelConstants.formatCurrency(p.price)})',
+                          style: const TextStyle(fontSize: 11)),
+                      onPressed: () {
+                        ref.read(posProvider.notifier).addToCart(
+                              p,
+                              size: p.sizes.first,
+                              color: p.colors.first,
+                            );
+                        Navigator.pop(context);
+                      },
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
+          ],
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _cmdCtrl,
+                  decoration: const InputDecoration(
+                    hintText: 'e.g. Find embroidered kurtis under 3000',
+                    isDense: true,
+                  ),
+                  onSubmitted: (_) => _runCommand(),
+                ),
+              ),
+              const SizedBox(width: 8),
+              IconButton.filled(
+                onPressed: _runCommand,
+                icon: const Icon(Icons.send_rounded),
+              ),
+            ],
+          ),
         ],
       ),
     );

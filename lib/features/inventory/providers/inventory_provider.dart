@@ -11,6 +11,7 @@ class InventoryState {
     this.isOfflineFallback = false,
     this.products = const [],
     this.selectedCollection = 'All',
+    this.selectedCategory = 'All',
     this.selectedStockFilter = 'All',
     this.selectedSizeFilter = 'All',
     this.searchQuery = '',
@@ -21,6 +22,7 @@ class InventoryState {
   final bool isOfflineFallback;
   final List<ProductModel> products;
   final String selectedCollection; // All, MEN, WOMEN, KIDS, UNISEX
+  final String selectedCategory;
   final String selectedStockFilter; // All, In Stock, Low Stock, Out of Stock
   final String selectedSizeFilter; // All, XS, S, M, L, XL, XXL
   final String searchQuery;
@@ -51,6 +53,11 @@ class InventoryState {
         return false;
       }
 
+      if (selectedCategory != 'All' &&
+          p.category.toLowerCase() != selectedCategory.toLowerCase()) {
+        return false;
+      }
+
       if (selectedStockFilter != 'All' &&
           p.stockStatus != selectedStockFilter) {
         return false;
@@ -72,6 +79,7 @@ class InventoryState {
     bool? isOfflineFallback,
     List<ProductModel>? products,
     String? selectedCollection,
+    String? selectedCategory,
     String? selectedStockFilter,
     String? selectedSizeFilter,
     String? searchQuery,
@@ -83,6 +91,7 @@ class InventoryState {
       isOfflineFallback: isOfflineFallback ?? this.isOfflineFallback,
       products: products ?? this.products,
       selectedCollection: selectedCollection ?? this.selectedCollection,
+      selectedCategory: selectedCategory ?? this.selectedCategory,
       selectedStockFilter: selectedStockFilter ?? this.selectedStockFilter,
       selectedSizeFilter: selectedSizeFilter ?? this.selectedSizeFilter,
       searchQuery: searchQuery ?? this.searchQuery,
@@ -146,6 +155,10 @@ class InventoryNotifier extends StateNotifier<InventoryState> {
     state = state.copyWith(selectedCollection: collection);
   }
 
+  void setCategory(String category) {
+    state = state.copyWith(selectedCategory: category);
+  }
+
   void setStockFilter(String filter) {
     state = state.copyWith(selectedStockFilter: filter);
   }
@@ -157,6 +170,7 @@ class InventoryNotifier extends StateNotifier<InventoryState> {
   void clearFilters() {
     state = state.copyWith(
       selectedCollection: 'All',
+      selectedCategory: 'All',
       selectedStockFilter: 'All',
       selectedSizeFilter: 'All',
       searchQuery: '',

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
@@ -19,11 +20,39 @@ class _AIAssistantScreenState extends ConsumerState<AIAssistantScreen> {
   bool _insightsPanelExpanded = true;
 
   static const List<String> _quickPrompts = [
-    "Show today's sales summary",
-    'Which products need restocking?',
-    'Top selling items this week',
-    'Write a product description',
-    'Revenue forecast for next month',
+    "Today's sales summary",
+    'Products low on stock',
+    'Suggest items under PKR 5,000',
+    'Top selling categories',
+    'Tips to increase sales',
+  ];
+
+  static const List<({IconData icon, String title, String desc, String prompt})>
+      _starterTopics = [
+    (
+      icon: Icons.trending_up_rounded,
+      title: 'Sales & Revenue Summary',
+      desc: 'View recent revenue trends and top-selling items.',
+      prompt: 'Give me a brief summary of my recent sales and top selling products.',
+    ),
+    (
+      icon: Icons.inventory_2_outlined,
+      title: 'Low Stock Check',
+      desc: 'Identify suits, kurtas & fabrics running low.',
+      prompt: 'Which products currently have low stock and need to be reordered?',
+    ),
+    (
+      icon: Icons.checkroom_outlined,
+      title: 'Product Description',
+      desc: 'Generate customer-ready apparel descriptions.',
+      prompt: 'Write an attractive product description for a premium 3-piece embroidered suit.',
+    ),
+    (
+      icon: Icons.lightbulb_outline_rounded,
+      title: 'Store Advice & Expenses',
+      desc: 'Tips to manage boutique expenses & grow margins.',
+      prompt: 'Give me practical tips to reduce store expenses and improve profit margins.',
+    ),
   ];
 
   @override
@@ -179,20 +208,85 @@ class _AIAssistantScreenState extends ConsumerState<AIAssistantScreen> {
 
           const Divider(height: 1),
 
-          // ── Chat Messages ───────────────────────────────────────────
+          // ── Chat Messages + Starter Topics ──────────────────────────
           Expanded(
-            child: ListView.builder(
+            child: ListView(
               controller: _scrollCtrl,
               padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
-              itemCount:
-                  state.messages.length + (state.isTyping ? 1 : 0),
-              itemBuilder: (_, i) {
-                if (state.isTyping && i == state.messages.length) {
-                  return const _TypingIndicator();
-                }
-                final msg = state.messages[i];
-                return _ChatBubble(message: msg);
-              },
+              children: [
+                if (state.messages.length <= 1) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: GridView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount:
+                            MediaQuery.sizeOf(context).width >= 680 ? 2 : 1,
+                        crossAxisSpacing: 10,
+                        mainAxisSpacing: 10,
+                        mainAxisExtent: 86,
+                      ),
+                      itemCount: _starterTopics.length,
+                      itemBuilder: (_, i) {
+                        final t = _starterTopics[i];
+                        return Card(
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(16),
+                            onTap: () => _send(t.prompt),
+                            child: Padding(
+                              padding: const EdgeInsets.all(12),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    width: 38,
+                                    height: 38,
+                                    decoration: BoxDecoration(
+                                      color: AppColors.mintSoft,
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: Icon(t.icon,
+                                        size: 20, color: AppColors.forestDark),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        Text(t.title,
+                                            style: const TextStyle(
+                                                fontWeight: FontWeight.w700,
+                                                fontSize: 13)),
+                                        Text(
+                                          t.desc,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 11,
+                                            color: AppColors.textSecondaryLight,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const Icon(Icons.arrow_forward_ios_rounded,
+                                      size: 13,
+                                      color: AppColors.textSecondaryLight),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+                ...state.messages.map((msg) => _ChatBubble(message: msg)),
+                if (state.isTyping) const _TypingIndicator(),
+              ],
             ),
           ),
 
@@ -426,10 +520,32 @@ class _ChatBubble extends StatelessWidget {
                     ),
                   ),
                 ),
-                Text(
-                  timeStr,
-                  style: const TextStyle(
-                      fontSize: 10, color: AppColors.textSecondaryLight),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      timeStr,
+                      style: const TextStyle(
+                          fontSize: 10, color: AppColors.textSecondaryLight),
+                    ),
+                    if (!isUser) ...[
+                      const SizedBox(width: 8),
+                      InkWell(
+                        onTap: () {
+                          Clipboard.setData(
+                              ClipboardData(text: message.content));
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Copied response to clipboard'),
+                              duration: Duration(seconds: 1),
+                            ),
+                          );
+                        },
+                        child: const Icon(Icons.copy_rounded,
+                            size: 13, color: AppColors.textSecondaryLight),
+                      ),
+                    ],
+                  ],
                 ),
               ],
             ),

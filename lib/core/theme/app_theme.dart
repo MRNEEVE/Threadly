@@ -5,16 +5,16 @@ class AppColors {
   AppColors._();
 
   // Threadly Brand Palette
-  static const Color forestDark = Color(0xFF1A3A2A);
-  static const Color forestPrimary = Color(0xFF1E3F2E);
-  static const Color forestDeep = Color(0xFF162B1F);
+  static const Color forestDark = Color(0xFF14452F);
+  static const Color forestPrimary = Color(0xFF1A3A2A);
+  static const Color forestDeep = Color(0xFF0F3322);
   static const Color forestMuted = Color(0xFF297045);
   static const Color emeraldAccent = Color(0xFF10B981);
   static const Color mintSoft = Color(0xFFF1F8F5);
   static const Color mintBorder = Color(0xFFDFF0E6);
 
   // Light Mode Surfaces
-  static const Color backgroundLight = Color(0xFFF6F8F7);
+  static const Color backgroundLight = Color(0xFFF8FAFC);
   static const Color surfaceLight = Color(0xFFFFFFFF);
   static const Color borderLight = Color(0xFFE2E8F0);
   static const Color textPrimaryLight = Color(0xFF111827);
@@ -127,7 +127,16 @@ class AppTheme {
       chipTheme: ChipThemeData(
         backgroundColor: Colors.white,
         selectedColor: AppColors.forestDark,
-        labelStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+        labelStyle: const TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: AppColors.textPrimaryLight,
+        ),
+        secondaryLabelStyle: const TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: Colors.white,
+        ),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         side: const BorderSide(color: AppColors.borderLight),
       ),
@@ -206,6 +215,22 @@ class AppTheme {
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
         ),
+      ),
+      chipTheme: ChipThemeData(
+        backgroundColor: AppColors.surfaceDark,
+        selectedColor: AppColors.forestDark,
+        labelStyle: const TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: AppColors.textPrimaryDark,
+        ),
+        secondaryLabelStyle: const TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: Colors.white,
+        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        side: const BorderSide(color: AppColors.borderDark),
       ),
       dividerTheme: const DividerThemeData(color: AppColors.borderDark, thickness: 1),
     );

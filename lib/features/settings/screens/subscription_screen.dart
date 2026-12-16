@@ -96,11 +96,25 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
 
                   // ── Upgrade Cards ───────────────────────────────────
                   if (!isPaid || state.tier == 'Premium') ...[
-                    Text('Upgrade Your Plan',
+                    Text('Available Plans',
                         style: Theme.of(context)
                             .textTheme
                             .titleSmall
                             ?.copyWith(fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 12),
+                    _UpgradePlanCard(
+                      name: 'Free',
+                      price: '\$0/month',
+                      features: const [
+                        'Up to 50 clothing products',
+                        'Core POS billing & receipts',
+                        'Basic sales & inventory tracking',
+                      ],
+                      isCurrentPlan: state.tier == 'Free',
+                      color: AppColors.textSecondaryLight,
+                      onUpgrade: state.isUpgrading ? null : _switchToFree,
+                      isUpgrading: state.isUpgrading,
+                    ),
                     const SizedBox(height: 12),
                     if (isWide)
                       Row(

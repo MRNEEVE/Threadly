@@ -19,6 +19,9 @@ class POSState {
     this.discountType = 'flat',
     this.discountValue = 0,
     this.taxRate = 0,
+    this.paymentMethod = 'Easypaisa',
+    this.cashTendered = 0,
+    this.cardReference = '',
     this.easypaisaMobile = '',
     this.easypaisaTrxId = '',
     this.note = '',
@@ -40,6 +43,9 @@ class POSState {
   final String discountType; // 'flat' | 'percentage'
   final double discountValue;
   final double taxRate; // 0, 5, 16, 18
+  final String paymentMethod; // 'Cash' | 'Card/Raast' | 'Easypaisa'
+  final double cashTendered;
+  final String cardReference;
   final String easypaisaMobile;
   final String easypaisaTrxId;
   final String note;
@@ -62,6 +68,11 @@ class POSState {
   double get taxAmount => ((taxableAmount * taxRate) / 100).roundToDouble();
 
   double get grandTotal => (taxableAmount + taxAmount).clamp(0, double.infinity);
+
+  double get changeDue =>
+      paymentMethod == 'Cash' && cashTendered > grandTotal
+          ? (cashTendered - grandTotal)
+          : 0.0;
 
   int get totalItemsCount => cart.fold(0, (s, item) => s + item.qty);
 
@@ -96,6 +107,9 @@ class POSState {
     String? discountType,
     double? discountValue,
     double? taxRate,
+    String? paymentMethod,
+    double? cashTendered,
+    String? cardReference,
     String? easypaisaMobile,
     String? easypaisaTrxId,
     String? note,
@@ -120,6 +134,9 @@ class POSState {
       discountType: discountType ?? this.discountType,
       discountValue: discountValue ?? this.discountValue,
       taxRate: taxRate ?? this.taxRate,
+      paymentMethod: paymentMethod ?? this.paymentMethod,
+      cashTendered: cashTendered ?? this.cashTendered,
+      cardReference: cardReference ?? this.cardReference,
       easypaisaMobile: easypaisaMobile ?? this.easypaisaMobile,
       easypaisaTrxId: easypaisaTrxId ?? this.easypaisaTrxId,
       note: note ?? this.note,
@@ -215,11 +232,103 @@ class POSNotifier extends StateNotifier<POSState> {
     }
   }
 
+  void setPaymentMethod(String method) {
+    state = state.copyWith(paymentMethod: method);
+  }
+
+  void setCashTendered(double amount) {
+    state = state.copyWith(cashTendered: amount);
+  }
+
+  void setCardReference(String ref) {
+    state = state.copyWith(cardReference: ref);
+  }
+
   void setEasypaisaDetails({String? mobile, String? trxId}) {
     state = state.copyWith(
       easypaisaMobile: mobile ?? state.easypaisaMobile,
       easypaisaTrxId: trxId ?? state.easypaisaTrxId,
     );
+  }
+
+  Future<String?> addManualGarment({
+    required String name,
+    required String category,
+    required double price,
+    int qty = 1,
+    String size = 'Standard',
+    String color = 'Default',
+    bool saveToInventory = false,
+  }) async {
+    final sku = 'MANUAL-${DateTime.now().millisecondsSinceEpoch.toString().substring(8)}';
+    String productId = sku;
+    if (saveToInventory) {
+      try {
+        final created = await ApiClient.post(
+          '/api/products',
+          data: {
+            'productId': sku,
+            'name': name.trim(),
+            'category': category,
+            'price': price,
+            'costPrice': (price * 0.65).round(),
+            'stock': 20,
+            'variants': [
+              {'name': 'Size', 'values': size},
+              {'name': 'Color', 'values': color},
+            ],
+          },
+        ) as Map<String, dynamic>;
+        productId = (created['_id'] ?? sku).toString();
+        loadPOSData();
+      } on ApiException catch (e) {
+        return e.message;
+      }
+    }
+
+    final cartId = '${productId}_${size}_$color';
+    final updated = List<CartItem>.from(state.cart)
+      ..add(
+        CartItem(
+          cartId: cartId,
+          productId: productId,
+          sku: sku,
+          name: name.trim(),
+          category: category,
+          price: price,
+          qty: qty,
+          size: size,
+          color: color,
+          maxStock: 999,
+        ),
+      );
+    state = state.copyWith(cart: updated, clearError: true);
+    return null;
+  }
+
+  Future<Map<String, dynamic>> runPosAiAction(String command) async {
+    final res = await ApiClient.post(
+      '/api/pos/ai/action',
+      data: {'command': command.trim()},
+    );
+    if (res is Map<String, dynamic>) return res;
+    return {'reply': 'No response from POS AI.'};
+  }
+
+  Future<List<POSProduct>> fetchAiRecommendations() async {
+    try {
+      final res = await ApiClient.post(
+        '/api/pos/ai/recommendations',
+        data: {'cart': state.cart.map((c) => c.toCheckoutJson()).toList()},
+      );
+      if (res is Map<String, dynamic> && res['recommendations'] is List) {
+        return (res['recommendations'] as List)
+            .whereType<Map<String, dynamic>>()
+            .map(POSProduct.fromJson)
+            .toList();
+      }
+    } catch (_) {}
+    return const [];
   }
 
   void setNote(String note) {
@@ -321,6 +430,8 @@ class POSNotifier extends StateNotifier<POSState> {
       clearCustomer: true,
       discountValue: 0,
       taxRate: 0,
+      cashTendered: 0,
+      cardReference: '',
       easypaisaMobile: '',
       easypaisaTrxId: '',
       note: '',
@@ -335,6 +446,7 @@ class POSNotifier extends StateNotifier<POSState> {
     }
 
     state = state.copyWith(isProcessing: true, clearError: true);
+    final chosenMethod = state.paymentMethod;
 
     final payload = <String, dynamic>{
       if (state.selectedCustomer != null)
@@ -346,7 +458,14 @@ class POSNotifier extends StateNotifier<POSState> {
       'discountType': state.discountType,
       'discountValue': state.discountValue,
       'taxRate': state.taxRate,
-      'paymentMethod': 'Easypaisa',
+      'paymentMethod': chosenMethod,
+      'cashTendered': chosenMethod == 'Cash'
+          ? (state.cashTendered > 0 ? state.cashTendered : state.grandTotal)
+          : state.grandTotal,
+      'changeDue': state.changeDue,
+      'cardDetails': {
+        'reference': state.cardReference.trim(),
+      },
       'easypaisaDetails': {
         'mobileNumber': state.easypaisaMobile.trim(),
         'trxId': state.easypaisaTrxId.trim(),
@@ -360,7 +479,32 @@ class POSNotifier extends StateNotifier<POSState> {
         data: payload,
       ) as Map<String, dynamic>;
 
-      final receipt = ReceiptData.fromCheckoutResponse(response);
+      final parsed = ReceiptData.fromCheckoutResponse(response);
+      final receipt = ReceiptData(
+        saleId: parsed.saleId,
+        receiptNumber: parsed.receiptNumber,
+        date: parsed.date,
+        storeName: parsed.storeName,
+        storeAddress: parsed.storeAddress,
+        storePhone: parsed.storePhone,
+        taxNumber: parsed.taxNumber,
+        currency: parsed.currency,
+        cashierName: parsed.cashierName,
+        customerName: parsed.customerName,
+        customerPhone: parsed.customerPhone,
+        items: parsed.items,
+        subtotal: parsed.subtotal,
+        discount: parsed.discount,
+        discountType: parsed.discountType,
+        discountValue: parsed.discountValue,
+        tax: parsed.tax,
+        taxRate: parsed.taxRate,
+        totalAmount: parsed.totalAmount,
+        paymentMethod: chosenMethod,
+        easypaisaMobile: parsed.easypaisaMobile,
+        easypaisaTrxId: parsed.easypaisaTrxId,
+        note: parsed.note,
+      );
       clearCart();
       state = state.copyWith(isProcessing: false, lastReceipt: receipt);
       loadPOSData();
