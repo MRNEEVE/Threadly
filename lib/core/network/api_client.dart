@@ -138,6 +138,23 @@ class ApiClient {
     }
   }
 
+  static Future<dynamic> patch(
+    String path, {
+    dynamic data,
+    Map<String, dynamic>? queryParameters,
+  }) async {
+    try {
+      final response = await _dio.patch<dynamic>(
+        path,
+        data: data,
+        queryParameters: queryParameters,
+      );
+      return _handleResponse(response);
+    } on DioException catch (e) {
+      throw ApiException(_friendlyDioError(e));
+    }
+  }
+
   static Future<dynamic> delete(
     String path, {
     dynamic data,

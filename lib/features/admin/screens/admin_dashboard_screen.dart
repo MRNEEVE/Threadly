@@ -9,7 +9,7 @@ import '../../../core/widgets/loading_skeleton.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../providers/admin_provider.dart';
 
-enum _AdminTab { dashboard, users, transactions, reports }
+enum _AdminTab { dashboard, alerts, users, transactions, reports }
 
 class AdminDashboardScreen extends ConsumerStatefulWidget {
   const AdminDashboardScreen({super.key});
@@ -51,6 +51,97 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
           '"${tx.invoiceId}","${tx.storeName}","${tx.userName}","${tx.email}","${tx.plan}","${tx.status}","${tx.currency}",${tx.amount},"${tx.date.toIso8601String()}"');
     }
     Share.share(buf.toString(), subject: 'threadly-transactions.csv');
+  }
+
+  Future<void> _handleUpdateAlertStatus(String alertId, String nextStatus) async {
+    final err = await ref
+        .read(adminProvider.notifier)
+        .updateAlertStatus(alertId, nextStatus);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(err ?? 'Alert marked as $nextStatus.'),
+        backgroundColor: err != null ? AppColors.danger : AppColors.success,
+      ),
+    );
+  }
+
+  Future<void> _showSuspendDialog({
+    required String userId,
+    required String name,
+    required String email,
+    required bool currentlySuspended,
+    String initialReason = '',
+  }) async {
+    final reasonCtrl = TextEditingController(
+      text: currentlySuspended ? '' : initialReason,
+    );
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(
+          currentlySuspended ? 'Unsuspend Account' : 'Suspend Account',
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '$name ($email)',
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 12),
+            if (!currentlySuspended)
+              TextField(
+                controller: reasonCtrl,
+                maxLines: 3,
+                decoration: const InputDecoration(
+                  labelText: 'Suspension Reason',
+                  hintText: 'Suspicious pricing spike or repeated unauthorized logins...',
+                ),
+              )
+            else
+              const Text(
+                'Reinstating this account will restore store login and API access immediately.',
+                style: TextStyle(fontSize: 13),
+              ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor:
+                  currentlySuspended ? AppColors.success : AppColors.danger,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(
+              currentlySuspended ? 'Confirm Unsuspend' : 'Confirm Suspend',
+            ),
+          ),
+        ],
+      ),
+    );
+
+    final reason = reasonCtrl.text.trim();
+    reasonCtrl.dispose();
+    if (confirmed != true || !mounted) return;
+
+    final (err, msg) = await ref.read(adminProvider.notifier).toggleUserSuspension(
+          userId: userId,
+          isSuspended: !currentlySuspended,
+          reason: reason,
+        );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(err ?? msg ?? 'Account status updated.'),
+        backgroundColor: err != null ? AppColors.danger : AppColors.success,
+      ),
+    );
   }
 
   @override
@@ -162,6 +253,33 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                 },
               ),
               ListTile(
+                leading: const Icon(Icons.security_rounded),
+                title: const Text('Security Alerts'),
+                trailing: st.openAlertCount > 0
+                    ? Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: AppColors.danger,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          '${st.openAlertCount}',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      )
+                    : null,
+                selected: _tab == _AdminTab.alerts,
+                onTap: () {
+                  setState(() => _tab = _AdminTab.alerts);
+                  Navigator.pop(context);
+                },
+              ),
+              ListTile(
                 leading: const Icon(Icons.people_outline_rounded),
                 title: const Text('Users'),
                 selected: _tab == _AdminTab.users,
@@ -225,6 +343,12 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                         child: Row(
                           children: [
                             (_AdminTab.dashboard, 'Dashboard'),
+                            (
+                              _AdminTab.alerts,
+                              st.openAlertCount > 0
+                                  ? 'Security Alerts (${st.openAlertCount})'
+                                  : 'Security Alerts'
+                            ),
                             (_AdminTab.users, 'Users (${st.users.length})'),
                             (
                               _AdminTab.transactions,
@@ -348,6 +472,281 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                         const SizedBox(height: 18),
                       ],
 
+                      // Security Alerts Tab (or Open Alerts Banner on Dashboard)
+                      if (_tab == _AdminTab.dashboard && st.openAlertCount > 0) ...[
+                        Card(
+                          color: AppColors.warning.withValues(alpha: 0.12),
+                          child: ListTile(
+                            leading: const Icon(Icons.warning_amber_rounded,
+                                color: AppColors.warning),
+                            title: Text(
+                              '${st.openAlertCount} Open Security Alert${st.openAlertCount == 1 ? '' : 's'}',
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.w800, fontSize: 13),
+                            ),
+                            subtitle: const Text(
+                              'Review suspicious pricing, duplicate spam, or failed login spikes.',
+                              style: TextStyle(fontSize: 11),
+                            ),
+                            trailing: TextButton(
+                              onPressed: () =>
+                                  setState(() => _tab = _AdminTab.alerts),
+                              child: const Text('Review'),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                      ],
+
+                      if (_tab == _AdminTab.alerts) ...[
+                        Row(
+                          children: [
+                            Expanded(
+                              child: DropdownButtonFormField<String>(
+                                initialValue: st.severityFilter,
+                                decoration: const InputDecoration(
+                                  labelText: 'Severity',
+                                  contentPadding: EdgeInsets.symmetric(
+                                      horizontal: 12, vertical: 8),
+                                ),
+                                items: const [
+                                  DropdownMenuItem(
+                                      value: 'all', child: Text('All Severities')),
+                                  DropdownMenuItem(
+                                      value: 'high', child: Text('High')),
+                                  DropdownMenuItem(
+                                      value: 'medium', child: Text('Medium')),
+                                  DropdownMenuItem(
+                                      value: 'low', child: Text('Low')),
+                                ],
+                                onChanged: (v) => ref
+                                    .read(adminProvider.notifier)
+                                    .setSeverityFilter(v ?? 'all'),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: DropdownButtonFormField<String>(
+                                initialValue: st.statusFilter,
+                                decoration: const InputDecoration(
+                                  labelText: 'Status',
+                                  contentPadding: EdgeInsets.symmetric(
+                                      horizontal: 12, vertical: 8),
+                                ),
+                                items: const [
+                                  DropdownMenuItem(
+                                      value: 'all', child: Text('All Statuses')),
+                                  DropdownMenuItem(
+                                      value: 'open', child: Text('Open')),
+                                  DropdownMenuItem(
+                                      value: 'reviewed', child: Text('Reviewed')),
+                                  DropdownMenuItem(
+                                      value: 'dismissed',
+                                      child: Text('Dismissed')),
+                                ],
+                                onChanged: (v) => ref
+                                    .read(adminProvider.notifier)
+                                    .setStatusFilter(v ?? 'all'),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        if (st.isAlertsLoading)
+                          const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 20),
+                            child: Center(child: CircularProgressIndicator()),
+                          )
+                        else if (st.alerts.isEmpty)
+                          const EmptyStateCard(
+                            icon: Icons.verified_user_outlined,
+                            title: 'No security alerts found',
+                            subtitle:
+                                'Suspicious price spikes, bulk product spam, and repeated failed logins appear here.',
+                          )
+                        else
+                          ...st.alerts.map((alert) {
+                            final sevColor = alert.severity == 'high'
+                                ? AppColors.danger
+                                : (alert.severity == 'medium'
+                                    ? AppColors.warning
+                                    : AppColors.textSecondaryLight);
+                            final isBusy = st.busyItemId == alert.id ||
+                                (alert.userId.isNotEmpty &&
+                                    st.busyItemId == alert.userId);
+                            return Card(
+                              margin: const EdgeInsets.only(bottom: 10),
+                              child: Padding(
+                                padding: const EdgeInsets.all(14),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Wrap(
+                                      spacing: 6,
+                                      runSpacing: 6,
+                                      crossAxisAlignment:
+                                          WrapCrossAlignment.center,
+                                      children: [
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 8, vertical: 2),
+                                          decoration: BoxDecoration(
+                                            color: sevColor.withValues(alpha: 0.14),
+                                            borderRadius:
+                                                BorderRadius.circular(6),
+                                          ),
+                                          child: Text(
+                                            alert.severity.toUpperCase(),
+                                            style: TextStyle(
+                                              fontSize: 10,
+                                              fontWeight: FontWeight.w800,
+                                              color: sevColor,
+                                            ),
+                                          ),
+                                        ),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 7, vertical: 2),
+                                          decoration: BoxDecoration(
+                                            color: AppColors.borderLight
+                                                .withValues(alpha: 0.6),
+                                            borderRadius:
+                                                BorderRadius.circular(6),
+                                          ),
+                                          child: Text(
+                                            alert.type,
+                                            style: const TextStyle(
+                                              fontSize: 10,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        ),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 7, vertical: 2),
+                                          decoration: BoxDecoration(
+                                            color: alert.status == 'open'
+                                                ? AppColors.warning
+                                                    .withValues(alpha: 0.14)
+                                                : AppColors.success
+                                                    .withValues(alpha: 0.14),
+                                            borderRadius:
+                                                BorderRadius.circular(6),
+                                          ),
+                                          child: Text(
+                                            alert.status.toUpperCase(),
+                                            style: TextStyle(
+                                              fontSize: 10,
+                                              fontWeight: FontWeight.w700,
+                                              color: alert.status == 'open'
+                                                  ? AppColors.warning
+                                                  : AppColors.success,
+                                            ),
+                                          ),
+                                        ),
+                                        Text(
+                                          DateFormat('dd MMM yyyy, hh:mm a')
+                                              .format(alert.createdAt.toLocal()),
+                                          style: const TextStyle(
+                                              fontSize: 10,
+                                              color:
+                                                  AppColors.textSecondaryLight),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      alert.title,
+                                      style: const TextStyle(
+                                          fontWeight: FontWeight.w800,
+                                          fontSize: 14),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      'Store: ${alert.storeName} • User: ${alert.userEmail}${alert.isUserSuspended ? ' (SUSPENDED)' : ''}',
+                                      style: const TextStyle(fontSize: 12),
+                                    ),
+                                    if (alert.detailsText.isNotEmpty) ...[
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        alert.detailsText,
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          color: AppColors.textSecondaryLight,
+                                        ),
+                                      ),
+                                    ],
+                                    const SizedBox(height: 10),
+                                    Wrap(
+                                      spacing: 8,
+                                      runSpacing: 8,
+                                      children: [
+                                        if (alert.status != 'reviewed')
+                                          OutlinedButton.icon(
+                                            onPressed: isBusy
+                                                ? null
+                                                : () =>
+                                                    _handleUpdateAlertStatus(
+                                                        alert.id, 'reviewed'),
+                                            icon: const Icon(
+                                                Icons.check_circle_outline,
+                                                size: 16),
+                                            label: const Text('Mark Reviewed'),
+                                          ),
+                                        if (alert.status != 'dismissed')
+                                          OutlinedButton.icon(
+                                            onPressed: isBusy
+                                                ? null
+                                                : () =>
+                                                    _handleUpdateAlertStatus(
+                                                        alert.id, 'dismissed'),
+                                            icon: const Icon(
+                                                Icons.cancel_outlined,
+                                                size: 16),
+                                            label: const Text('Dismiss'),
+                                          ),
+                                        if (alert.userId.isNotEmpty &&
+                                            !alert.isTargetAdmin)
+                                          ElevatedButton.icon(
+                                            style: ElevatedButton.styleFrom(
+                                              backgroundColor:
+                                                  alert.isUserSuspended
+                                                      ? AppColors.success
+                                                      : AppColors.danger,
+                                            ),
+                                            onPressed: isBusy
+                                                ? null
+                                                : () => _showSuspendDialog(
+                                                      userId: alert.userId,
+                                                      name: alert.userName.isEmpty
+                                                          ? alert.storeName
+                                                          : alert.userName,
+                                                      email: alert.userEmail,
+                                                      currentlySuspended:
+                                                          alert.isUserSuspended,
+                                                      initialReason:
+                                                          '${alert.title} (${alert.type})',
+                                                    ),
+                                            icon: Icon(
+                                              alert.isUserSuspended
+                                                  ? Icons.lock_open_rounded
+                                                  : Icons.block_rounded,
+                                              size: 16,
+                                            ),
+                                            label: Text(alert.isUserSuspended
+                                                ? 'Unsuspend User'
+                                                : 'Suspend User'),
+                                          ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          }),
+                        const SizedBox(height: 18),
+                      ],
+
                       // Users Tab (or preview)
                       if (_tab == _AdminTab.users) ...[
                         Row(
@@ -383,46 +782,188 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                         const SizedBox(height: 12),
                         ...filteredUsers.map((u) => Card(
                               margin: const EdgeInsets.only(bottom: 8),
-                              child: ListTile(
-                                leading: CircleAvatar(
-                                  backgroundColor: AppColors.mintSoft,
-                                  child: Text(
-                                    u.name.isNotEmpty
-                                        ? u.name[0].toUpperCase()
-                                        : 'U',
-                                    style: const TextStyle(
-                                        fontWeight: FontWeight.w700,
-                                        color: AppColors.forestDark),
-                                  ),
-                                ),
-                                title: Text(
-                                  '${u.storeName} (${u.name})',
-                                  style: const TextStyle(
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 13),
-                                ),
-                                subtitle: Text(
-                                  '${u.email} • ${u.city}\n${u.productCount} products • ${u.salesCount} sales',
-                                  style: const TextStyle(fontSize: 11),
-                                ),
-                                isThreeLine: true,
-                                trailing: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 8, vertical: 3),
-                                  decoration: BoxDecoration(
-                                    color: u.subscriptionTier == 'Free'
-                                        ? AppColors.borderLight
-                                        : AppColors.mintSoft,
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: Text(
-                                    u.subscriptionTier,
-                                    style: const TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w700,
-                                      color: AppColors.forestDark,
+                              child: Padding(
+                                padding: const EdgeInsets.all(12),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        CircleAvatar(
+                                          backgroundColor: AppColors.mintSoft,
+                                          child: Text(
+                                            u.name.isNotEmpty
+                                                ? u.name[0].toUpperCase()
+                                                : 'U',
+                                            style: const TextStyle(
+                                                fontWeight: FontWeight.w700,
+                                                color: AppColors.forestDark),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                '${u.storeName} (${u.name})',
+                                                style: const TextStyle(
+                                                    fontWeight: FontWeight.w700,
+                                                    fontSize: 13),
+                                              ),
+                                              const SizedBox(height: 2),
+                                              Text(
+                                                '${u.email} • ${u.city}',
+                                                style: const TextStyle(
+                                                    fontSize: 11,
+                                                    color: AppColors
+                                                        .textSecondaryLight),
+                                              ),
+                                              const SizedBox(height: 2),
+                                              Text(
+                                                '${u.productCount} products • ${u.salesCount} sales',
+                                                style: const TextStyle(
+                                                    fontSize: 11),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 8, vertical: 3),
+                                          decoration: BoxDecoration(
+                                            color: u.subscriptionTier == 'Free'
+                                                ? AppColors.borderLight
+                                                : AppColors.mintSoft,
+                                            borderRadius:
+                                                BorderRadius.circular(8),
+                                          ),
+                                          child: Text(
+                                            u.subscriptionTier,
+                                            style: const TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w700,
+                                              color: AppColors.forestDark,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
                                     ),
-                                  ),
+                                    const SizedBox(height: 10),
+                                    Row(
+                                      children: [
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 8, vertical: 3),
+                                          decoration: BoxDecoration(
+                                            color: u.isSuspended
+                                                ? AppColors.danger
+                                                    .withValues(alpha: 0.14)
+                                                : AppColors.success
+                                                    .withValues(alpha: 0.14),
+                                            borderRadius:
+                                                BorderRadius.circular(8),
+                                          ),
+                                          child: Text(
+                                            u.isSuspended
+                                                ? 'Suspended'
+                                                : 'Active',
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w700,
+                                              color: u.isSuspended
+                                                  ? AppColors.danger
+                                                  : AppColors.success,
+                                            ),
+                                          ),
+                                        ),
+                                        if (u.alertCount > 0 ||
+                                            u.warningCount > 0) ...[
+                                          const SizedBox(width: 6),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 7, vertical: 3),
+                                            decoration: BoxDecoration(
+                                              color: AppColors.warning
+                                                  .withValues(alpha: 0.14),
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
+                                            ),
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                const Icon(
+                                                    Icons.warning_amber_rounded,
+                                                    size: 12,
+                                                    color: AppColors.warning),
+                                                const SizedBox(width: 3),
+                                                Text(
+                                                  '${u.alertCount > 0 ? u.alertCount : u.warningCount} alerts',
+                                                  style: const TextStyle(
+                                                    fontSize: 10,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: AppColors.warning,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                        const Spacer(),
+                                        if (u.hasAdminFlag)
+                                          const Text(
+                                            'Protected Admin',
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w600,
+                                              color:
+                                                  AppColors.textSecondaryLight,
+                                            ),
+                                          )
+                                        else
+                                          OutlinedButton.icon(
+                                            style: OutlinedButton.styleFrom(
+                                              foregroundColor: u.isSuspended
+                                                  ? AppColors.success
+                                                  : AppColors.danger,
+                                              side: BorderSide(
+                                                color: u.isSuspended
+                                                    ? AppColors.success
+                                                    : AppColors.danger,
+                                              ),
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                      horizontal: 10,
+                                                      vertical: 6),
+                                            ),
+                                            onPressed: st.busyItemId == u.id
+                                                ? null
+                                                : () => _showSuspendDialog(
+                                                      userId: u.id,
+                                                      name: u.name,
+                                                      email: u.email,
+                                                      currentlySuspended:
+                                                          u.isSuspended,
+                                                    ),
+                                            icon: Icon(
+                                              u.isSuspended
+                                                  ? Icons.lock_open_rounded
+                                                  : Icons.block_rounded,
+                                              size: 15,
+                                            ),
+                                            label: Text(
+                                              u.isSuspended
+                                                  ? 'Unsuspend'
+                                                  : 'Suspend',
+                                              style: const TextStyle(
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.w700),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ],
                                 ),
                               ),
                             )),
