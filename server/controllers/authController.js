@@ -314,7 +314,9 @@ export const forgotPassword = async (req, res) => {
       email: user.email,
       emailSent: emailResult.sent,
       isEmailConfigured: isEmailConfigured(),
-      message: `A 6-digit password reset code has been sent to ${user.email}. Please check your inbox.`,
+      message: emailResult.sent
+        ? `A 6-digit password reset code has been sent to ${user.email}. Please check your inbox.`
+        : `A 6-digit password reset code has been generated for ${user.email}. Email delivery is currently unavailable from this server; check server logs for the code.`,
     });
   } catch (error) {
     console.error('[forgotPassword Error]:', error);
