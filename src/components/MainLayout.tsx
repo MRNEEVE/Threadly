@@ -55,7 +55,7 @@ export default function MainLayout() {
         {anomalyWarning && (
           <div
             role="alert"
-            className="mx-4 mt-3 px-4 py-3 rounded-xl bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 shadow-sm flex items-start justify-between gap-3 z-40"
+            className="mx-4 mt-3 px-4 py-3 rounded-xl bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 shadow-sm flex items-start justify-between gap-3 z-10"
           >
             <div className="flex items-start gap-2.5 text-sm">
               <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
