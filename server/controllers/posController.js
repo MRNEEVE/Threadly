@@ -7,6 +7,7 @@ import Notification from '../models/Notification.js';
 import HeldSale from '../models/HeldSale.js';
 import Return from '../models/Return.js';
 import { checkTransactionAnomaly } from '../services/anomalyService.js';
+import { serializeProductWithGallery } from './productController.js';
 import { generateStructuredResponse } from '../services/geminiService.js';
 import {
   ML_REQUEST_TIMEOUT_MS,
@@ -436,6 +437,8 @@ export const getPOSProducts = async (req, res) => {
         sizes = ['S', 'M', 'L', 'XL'];
       }
 
+      const gallery = serializeProductWithGallery(p);
+
       return {
         _id: p._id,
         id: p._id,
@@ -446,7 +449,8 @@ export const getPOSProducts = async (req, res) => {
         price: p.price,
         costPrice: p.costPrice || 0,
         stock: p.stock,
-        image: (p.image && !p.image.includes('1595777457583')) ? p.image : '',
+        image: gallery.image,
+        images: gallery.images,
         sizes,
         colors,
         hasVariants: sizes.length > 1 || colors.length > 1,

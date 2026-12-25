@@ -26,8 +26,10 @@ import {
   Percent,
   PackagePlus,
   Smartphone,
+  Camera,
 } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
+import { getProductGallery } from '../../components/inventory/MultiPhotoPicker';
 import { useAuth } from '../../context/AuthContext';
 import { authFetch } from '../../utils/api';
 import clsx from 'clsx';
@@ -52,6 +54,7 @@ interface POSProduct {
   costPrice?: number;
   stock: number;
   image?: string;
+  images?: string[];
   sizes: string[];
   colors: string[];
   hasVariants: boolean;
@@ -1004,25 +1007,39 @@ export default function POSScreen() {
                     >
                       {/* Product Image & Badges */}
                       <div className="relative h-32 sm:h-36 w-full bg-gray-100 dark:bg-slate-900 overflow-hidden">
-                        {p.image && !p.image.includes('1595777457583') ? (
-                          <img
-                            src={p.image}
-                            alt={p.name}
-                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                            loading="lazy"
-                            onError={(e: any) => {
-                              e.target.style.display = 'none';
-                              if (e.target.nextSibling) e.target.nextSibling.style.display = 'flex';
-                            }}
-                          />
-                        ) : null}
-                        <div
-                          className={`w-full h-full flex flex-col items-center justify-center bg-gray-100 dark:bg-slate-900 text-gray-400 dark:text-slate-600 ${
-                            p.image && !p.image.includes('1595777457583') ? 'hidden' : 'flex'
-                          }`}
-                        >
-                          <Shirt className="w-10 h-10 stroke-[1.5]" />
-                        </div>
+                        {(() => {
+                          const gallery = getProductGallery(p);
+                          const coverImage = gallery[0] || '';
+                          return (
+                            <>
+                              {coverImage ? (
+                                <img
+                                  src={coverImage}
+                                  alt={p.name}
+                                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                                  loading="lazy"
+                                  onError={(e: any) => {
+                                    e.target.style.display = 'none';
+                                    if (e.target.nextSibling) e.target.nextSibling.style.display = 'flex';
+                                  }}
+                                />
+                              ) : null}
+                              <div
+                                className={`w-full h-full flex flex-col items-center justify-center bg-gray-100 dark:bg-slate-900 text-gray-400 dark:text-slate-600 ${
+                                  coverImage ? 'hidden' : 'flex'
+                                }`}
+                              >
+                                <Shirt className="w-10 h-10 stroke-[1.5]" />
+                              </div>
+                              {gallery.length > 1 && (
+                                <div className="absolute bottom-2 left-2 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-gray-950/80 text-white text-[10px] font-bold shadow-xs">
+                                  <Camera className="w-3 h-3" />
+                                  <span>{gallery.length}</span>
+                                </div>
+                              )}
+                            </>
+                          );
+                        })()}
                         {/* SKU Chip */}
                         <div className="absolute top-2 left-2 z-10">
                           <span className="bg-gray-950/85 text-white text-[10px] font-mono px-2 py-0.5 rounded-md font-bold uppercase tracking-wider border border-gray-800/40 shadow-xs">

@@ -1,4 +1,5 @@
 import Product from '../models/Product.js';
+import { serializeProductWithGallery } from './productController.js';
 
 // @desc    Get inventory items with stock status
 // @route   GET /api/inventory
@@ -23,6 +24,8 @@ export const getInventory = async (req, res) => {
         status = 'Low Stock';
       }
 
+      const gallery = serializeProductWithGallery(product);
+
       return {
         _id: product._id,
         id: product._id,
@@ -33,7 +36,8 @@ export const getInventory = async (req, res) => {
         costPrice: product.costPrice,
         stock: product.stock,
         status,
-        image: (product.image && !product.image.includes('1595777457583')) ? product.image : '',
+        image: gallery.image,
+        images: gallery.images,
         sizes: product.sizes || [],
         variants: product.variants,
         updatedAt: product.updatedAt
@@ -79,15 +83,19 @@ export const getLowStock = async (req, res) => {
       stock: { $lte: 10 }
     }).sort({ stock: 1 });
 
-    const items = products.map((product) => ({
-      _id: product._id,
-      id: product._id,
-      name: product.name,
-      stock: product.stock,
-      status: product.stock === 0 ? 'Out of Stock' : 'Low Stock',
-      image: product.image,
-      price: product.price
-    }));
+    const items = products.map((product) => {
+      const gallery = serializeProductWithGallery(product);
+      return {
+        _id: product._id,
+        id: product._id,
+        name: product.name,
+        stock: product.stock,
+        status: product.stock === 0 ? 'Out of Stock' : 'Low Stock',
+        image: gallery.image,
+        images: gallery.images,
+        price: product.price
+      };
+    });
 
     res.json(items);
   } catch (error) {

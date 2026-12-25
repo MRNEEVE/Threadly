@@ -1,8 +1,9 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { useState, useEffect } from 'react';
-import { Search, Plus, Edit2, Trash2, Shirt, LayoutGrid, List, Package } from 'lucide-react';
+import { Search, Plus, Edit2, Trash2, Shirt, LayoutGrid, List, Package, Camera } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { authFetch } from '../../utils/api';
+import { getProductGallery } from '../../components/inventory/MultiPhotoPicker';
 import {
   getCategoriesForOutfitGender,
   inferOutfitGenderFromBusiness,
@@ -246,6 +247,8 @@ export default function Products() {
             const isOutOfStock = product.stock <= 0;
             const isLowStock = product.stock > 0 && product.stock <= 10;
             const sizesText = getProductSizes(product);
+            const gallery = getProductGallery(product);
+            const coverImage = gallery[0] || '';
 
             return (
               <div
@@ -262,9 +265,9 @@ export default function Products() {
                   onClick={() => navigate(`/products/${product._id}/edit`)}
                   className="relative h-36 sm:h-40 w-full bg-gray-100 dark:bg-slate-900 overflow-hidden cursor-pointer"
                 >
-                  {product.image && !product.image.includes('1595777457583') ? (
+                  {coverImage ? (
                     <img
-                      src={product.image}
+                      src={coverImage}
                       alt={product.name}
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                       loading="lazy"
@@ -277,11 +280,18 @@ export default function Products() {
                   <div
                     className={clsx(
                       'w-full h-full flex flex-col items-center justify-center bg-gray-100 dark:bg-slate-900 text-gray-400 dark:text-slate-600',
-                      product.image && !product.image.includes('1595777457583') ? 'hidden' : 'flex'
+                      coverImage ? 'hidden' : 'flex'
                     )}
                   >
                     <Shirt className="w-10 h-10 stroke-[1.5]" />
                   </div>
+
+                  {gallery.length > 1 && (
+                    <div className="absolute bottom-2 left-2 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-gray-950/80 text-white text-[10px] font-bold shadow-xs">
+                      <Camera className="w-3 h-3" />
+                      <span>{gallery.length}</span>
+                    </div>
+                  )}
 
                   {/* SKU Chip (Top-Left) */}
                   <div className="absolute top-2 left-2 z-10">
@@ -379,18 +389,29 @@ export default function Products() {
         /* ========================================================================= */
         <div className="bg-white dark:bg-slate-950 rounded-2xl border border-gray-200 dark:border-slate-800 overflow-hidden shadow-xs">
           <div className="divide-y divide-gray-100 dark:divide-slate-800/80">
-            {filteredProducts.map((product) => (
+            {filteredProducts.map((product) => {
+              const gallery = getProductGallery(product);
+              const coverImage = gallery[0] || '';
+              return (
               <div
                 key={product._id}
                 className="p-3.5 sm:p-4 flex items-center justify-between hover:bg-gray-50/80 dark:hover:bg-slate-900/60 transition-colors gap-3"
               >
                 <div className="flex items-center gap-3.5 min-w-0 flex-1">
-                  {product.image && !product.image.includes('1595777457583') ? (
-                    <img
-                      src={product.image}
-                      alt={product.name}
-                      className="w-14 h-14 rounded-xl object-cover border border-gray-200 dark:border-slate-800 shrink-0"
-                    />
+                  {coverImage ? (
+                    <div className="relative shrink-0">
+                      <img
+                        src={coverImage}
+                        alt={product.name}
+                        className="w-14 h-14 rounded-xl object-cover border border-gray-200 dark:border-slate-800"
+                      />
+                      {gallery.length > 1 && (
+                        <span className="absolute -bottom-1 -right-1 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-gray-900 text-white text-[9px] font-bold">
+                          <Camera className="w-2.5 h-2.5" />
+                          {gallery.length}
+                        </span>
+                      )}
+                    </div>
                   ) : (
                     <div className="w-14 h-14 rounded-xl bg-gray-100 dark:bg-slate-900 text-gray-400 dark:text-slate-600 border border-gray-200 dark:border-slate-800 flex flex-col items-center justify-center shrink-0">
                       <Shirt className="w-6 h-6 stroke-[1.5]" />
@@ -451,7 +472,8 @@ export default function Products() {
                   </button>
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}

@@ -1,8 +1,13 @@
-import { ChevronLeft, UploadCloud, Plus, X } from 'lucide-react';
+import { ChevronLeft, Plus, X } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { useState, useRef, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
+import {
+  MultiPhotoPicker,
+  ProductGalleryViewer,
+  getProductGallery,
+} from '../../components/inventory/MultiPhotoPicker';
 import { authFetch } from '../../utils/api';
 import {
   OUTFIT_GENDER_OPTIONS,
@@ -27,7 +32,6 @@ export default function ProductDetails() {
   
   const [variants, setVariants] = useState<any[]>([]);
   const [images, setImages] = useState<string[]>([]);
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const availableCategories = getCategoriesForOutfitGender(outfitGender);
 
@@ -57,7 +61,7 @@ export default function ProductDetails() {
           setPrice(data.price || 0);
           setCostPrice(data.costPrice || 0);
           setStock(data.stock || 0);
-          setImages(data.image && !data.image.includes('1595777457583') ? [data.image] : []);
+          setImages(getProductGallery(data));
           setVariants(data.variants || []);
         } else {
           // If product not found (e.g. wiped from memory db), redirect back
@@ -75,19 +79,12 @@ export default function ProductDetails() {
     }
   }, [id]);
 
-  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setImages([...images, reader.result as string]);
-      };
-      reader.readAsDataURL(file);
-    }
-  };
-
-  const removeImage = (indexToRemove: number) => {
-    setImages(images.filter((_, index) => index !== indexToRemove));
+  const handleSetCover = (idx: number) => {
+    if (idx <= 0 || idx >= images.length) return;
+    const next = [...images];
+    const [picked] = next.splice(idx, 1);
+    next.unshift(picked);
+    setImages(next);
   };
 
   const addVariant = () => {
@@ -118,6 +115,7 @@ export default function ProductDetails() {
           costPrice,
           stock,
           image: images[0] || '',
+          images,
           variants
         })
       });
@@ -147,10 +145,25 @@ export default function ProductDetails() {
           <ChevronLeft className="w-5 h-5 text-gray-600" />
         </Link>
         <div>
-          <h1 className="text-2xl font-bold text-gray-900 tracking-tight">Edit Product</h1>
-          <p className="text-gray-500 text-sm mt-1">Update product details and inventory.</p>
+          <h1 className="text-2xl font-bold text-gray-900 tracking-tight">Product Gallery &amp; Details</h1>
+          <p className="text-gray-500 text-sm mt-1">View photos, reorder cover image, and update product details.</p>
         </div>
       </div>
+
+      {images.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Photo Gallery ({images.length} / 20)</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ProductGalleryViewer
+              images={images}
+              productName={name}
+              onSetCover={handleSetCover}
+            />
+          </CardContent>
+        </Card>
+      )}
 
       <form onSubmit={handleSubmit} className="space-y-6">
         <Card>
@@ -254,43 +267,10 @@ export default function ProductDetails() {
 
         <Card>
           <CardHeader>
-            <CardTitle>Product Images</CardTitle>
+            <CardTitle>Manage Photos (Up to 20)</CardTitle>
           </CardHeader>
           <CardContent>
-            <input 
-              type="file" 
-              ref={fileInputRef} 
-              onChange={handleImageUpload} 
-              accept="image/*" 
-              className="hidden" 
-            />
-            <div className="flex gap-4 flex-wrap">
-              {images.map((img, idx) => (
-                <div key={idx} className="relative w-32 h-32 rounded-xl border border-gray-200 overflow-hidden">
-                  <img src={img} alt="Product" className="w-full h-full object-cover" />
-                  <button 
-                    type="button" 
-                    onClick={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      removeImage(idx);
-                    }}
-                    className="absolute top-2 right-2 w-6 h-6 bg-white rounded-full flex items-center justify-center shadow-sm text-red-500 hover:bg-red-50 cursor-pointer z-10"
-                  >
-                    <X className="w-3 h-3 pointer-events-none" />
-                  </button>
-                </div>
-              ))}
-              <div 
-                onClick={() => fileInputRef.current?.click()}
-                className="w-32 h-32 border-2 border-dashed border-gray-300 rounded-xl flex flex-col items-center justify-center bg-gray-50 hover:bg-gray-100 transition-colors cursor-pointer"
-              >
-                <div className="w-8 h-8 bg-white rounded-full shadow-sm flex items-center justify-center mb-2">
-                  <UploadCloud className="w-4 h-4 text-brand-800" />
-                </div>
-                <p className="text-xs font-medium text-gray-900">Add Image</p>
-              </div>
-            </div>
+            <MultiPhotoPicker images={images} onChange={setImages} />
           </CardContent>
         </Card>
 

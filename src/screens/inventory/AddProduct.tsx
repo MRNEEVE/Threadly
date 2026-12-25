@@ -1,8 +1,9 @@
-import { ChevronLeft, UploadCloud, Plus, X, Image as ImageIcon, Sparkles } from 'lucide-react';
+import { ChevronLeft, Plus, X, Sparkles } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
-import { useState, useRef, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
+import { MultiPhotoPicker } from '../../components/inventory/MultiPhotoPicker';
 import { authFetch } from '../../utils/api';
 import {
   OUTFIT_GENDER_OPTIONS,
@@ -14,8 +15,7 @@ import {
 
 export default function AddProduct() {
   const navigate = useNavigate();
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const [imagePreview, setImagePreview] = useState<string | null>(null);
+  const [images, setImages] = useState<string[]>([]);
   const [variants, setVariants] = useState([{ name: 'Size', values: '' }]);
   
   const [productId, setProductId] = useState(() => `PRD-${Math.floor(1000 + Math.random() * 9000)}`);
@@ -57,21 +57,6 @@ export default function AddProduct() {
     setProductId(`PRD-${Math.floor(1000 + Math.random() * 9000)}`);
   };
 
-  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setImagePreview(reader.result as string);
-      };
-      reader.readAsDataURL(file);
-    }
-  };
-
-  const handleUploadClick = () => {
-    fileInputRef.current?.click();
-  };
-
   const addVariant = () => {
     setVariants([...variants, { name: 'Size', values: '' }]);
   };
@@ -99,7 +84,8 @@ export default function AddProduct() {
           price: Number(price),
           costPrice: Number(costPrice) || 0,
           stock: Number(stock),
-          image: imagePreview,
+          image: images[0] || '',
+          images,
           variants
         })
       });
@@ -261,38 +247,10 @@ export default function AddProduct() {
 
         <Card>
           <CardHeader>
-            <CardTitle>Product Images</CardTitle>
+            <CardTitle>Product Photos (Up to 20)</CardTitle>
           </CardHeader>
           <CardContent>
-            <input 
-              type="file" 
-              ref={fileInputRef} 
-              onChange={handleImageUpload} 
-              accept="image/*" 
-              className="hidden" 
-            />
-            <div 
-              onClick={handleUploadClick}
-              className="w-full h-40 border-2 border-dashed border-gray-300 rounded-xl flex flex-col items-center justify-center bg-gray-50 hover:bg-gray-100 transition-colors cursor-pointer overflow-hidden relative"
-            >
-              {imagePreview ? (
-                <>
-                  <img src={imagePreview} alt="Preview" className="w-full h-full object-contain" />
-                  <div className="absolute inset-0 bg-black/40 flex flex-col items-center justify-center opacity-0 hover:opacity-100 transition-opacity">
-                    <ImageIcon className="w-8 h-8 text-white mb-2" />
-                    <p className="text-white text-sm font-medium">Click to change image</p>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div className="w-12 h-12 bg-white rounded-full shadow-sm flex items-center justify-center mb-3">
-                    <UploadCloud className="w-6 h-6 text-brand-800" />
-                  </div>
-                  <p className="text-sm font-medium text-gray-900">Click to upload or drag and drop</p>
-                  <p className="text-xs text-gray-500 mt-1">SVG, PNG, JPG or GIF (max. 800x400px)</p>
-                </>
-              )}
-            </div>
+            <MultiPhotoPicker images={images} onChange={setImages} />
           </CardContent>
         </Card>
 
