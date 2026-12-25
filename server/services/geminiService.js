@@ -237,17 +237,19 @@ export async function generateStructuredResponse(prompt, systemInstruction = '',
 // ── Helpers ─────────────────────────────────────────────
 
 const FALLBACK_MODELS = [
-  'gemini-2.5-flash',
-  'gemini-2.5-flash-lite',
-  'gemini-2.0-flash',
-  'gemini-2.0-flash-lite',
+  'gemini-3.5-flash',
+  'gemini-3.5-flash-lite',
+  'gemini-3.1-flash-lite',
+  'gemini-3.7-flash',
+  'gemini-3.8-flash',
+  'gemini-flash-latest',
 ];
 
 /**
- * Get the configured model name. Defaults to gemini-2.5-flash.
+ * Get the configured model name. Defaults to gemini-3.5-flash.
  */
 function getModelName() {
-  return process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+  return process.env.GEMINI_MODEL || 'gemini-3.5-flash';
 }
 
 /**
