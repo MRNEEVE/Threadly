@@ -1,5 +1,5 @@
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Store, DollarSign, Tag, Camera, Shirt } from 'lucide-react';
+import { Store, DollarSign, Tag, Shirt } from 'lucide-react';
 import { useState } from 'react';
 import clsx from 'clsx';
 import Logo from '../../components/ui/Logo';
@@ -133,19 +133,12 @@ export default function SetupBusiness() {
 
       <div className="w-full max-w-md z-10">
         <div className="bg-white p-8 rounded-3xl shadow-xl border border-gray-100">
-          <div className="flex flex-col items-center mb-8">
+          <div className="flex flex-col items-center mb-6">
             <div className="bg-brand-50 p-4 rounded-2xl mb-4 text-brand-800">
               <Logo className="w-10 h-10" />
             </div>
             <h1 className="text-2xl font-bold text-gray-900 tracking-tight">Set Up Your Store</h1>
             <p className="text-gray-500 text-sm mt-1">Tell us a bit about your clothing business.</p>
-          </div>
-
-          <div className="flex justify-center mb-8">
-            <div className="relative h-24 w-24 rounded-full border-2 border-dashed border-gray-300 bg-gray-50 flex flex-col items-center justify-center cursor-pointer hover:bg-gray-100 transition-colors">
-              <Camera className="h-6 w-6 text-brand-800 mb-1" />
-              <span className="text-[10px] text-gray-500 font-medium">Add Logo</span>
-            </div>
           </div>
 
           {error && (
