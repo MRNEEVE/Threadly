@@ -20,6 +20,8 @@ import 'features/settings/screens/store_settings_screen.dart';
 import 'features/settings/screens/subscription_screen.dart';
 
 final GlobalKey<NavigatorState> rootNavigatorKey = GlobalKey<NavigatorState>();
+final GlobalKey<ScaffoldMessengerState> rootScaffoldMessengerKey =
+    GlobalKey<ScaffoldMessengerState>();
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -76,6 +78,7 @@ class _ThreadlyAppState extends ConsumerState<ThreadlyApp>
 
     return MaterialApp(
       navigatorKey: rootNavigatorKey,
+      scaffoldMessengerKey: rootScaffoldMessengerKey,
       title: 'Threadly',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme(),

@@ -1,6 +1,9 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../main.dart' show rootScaffoldMessengerKey;
 import '../../../core/network/api_client.dart';
 import '../../../core/storage/offline_cache_service.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../customers/providers/customers_provider.dart';
 import '../../dashboard/providers/dashboard_provider.dart';
@@ -284,6 +287,17 @@ class POSNotifier extends StateNotifier<POSState> {
           },
         ) as Map<String, dynamic>;
         productId = (created['_id'] ?? sku).toString();
+        final manualWarn = created['warning']?.toString();
+        if (manualWarn != null && manualWarn.trim().isNotEmpty) {
+          rootScaffoldMessengerKey.currentState?.showSnackBar(
+            SnackBar(
+              content: Text('Warning: ${manualWarn.trim()}'),
+              backgroundColor: AppColors.warning,
+              duration: const Duration(seconds: 7),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        }
         loadPOSData();
       } on ApiException catch (e) {
         return e.message;
@@ -512,7 +526,18 @@ class POSNotifier extends StateNotifier<POSState> {
         easypaisaMobile: parsed.easypaisaMobile,
         easypaisaTrxId: parsed.easypaisaTrxId,
         note: parsed.note,
+        warning: parsed.warning,
       );
+      if (parsed.warning.trim().isNotEmpty) {
+        rootScaffoldMessengerKey.currentState?.showSnackBar(
+          SnackBar(
+            content: Text('Warning: ${parsed.warning.trim()}'),
+            backgroundColor: AppColors.warning,
+            duration: const Duration(seconds: 7),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
       clearCart();
       state = state.copyWith(isProcessing: false, lastReceipt: receipt);
       loadPOSData();

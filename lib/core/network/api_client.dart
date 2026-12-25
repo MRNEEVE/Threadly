@@ -4,10 +4,12 @@ import '../config/app_config.dart';
 import '../storage/secure_storage_service.dart';
 
 class ApiException implements Exception {
-  ApiException(this.message, {this.statusCode});
+  ApiException(this.message, {this.statusCode, this.code, this.reason});
 
   final String message;
   final int? statusCode;
+  final String? code;
+  final String? reason;
 
   @override
   String toString() => message;
@@ -17,6 +19,7 @@ class ApiClient {
   ApiClient._();
 
   static VoidCallback? onUnauthorized;
+  static void Function(String message, String reason)? onSuspended;
 
   static Dio _buildDio() {
     final dio = Dio(
@@ -43,12 +46,20 @@ class ApiClient {
           handler.next(options);
         },
         onResponse: (response, handler) {
-          if (response.statusCode == 401) {
-            final path = response.requestOptions.path;
-            // Don't auto-logout on login / forgot-password attempts
-            if (!path.contains('/api/auth/login') &&
-                !path.contains('/api/auth/verify-2fa')) {
-              onUnauthorized?.call();
+          final path = response.requestOptions.path;
+          final isAuthEndpoint = path.contains('/api/auth/login') ||
+              path.contains('/api/auth/verify-2fa');
+
+          if (response.statusCode == 401 && !isAuthEndpoint) {
+            onUnauthorized?.call();
+          } else if (response.statusCode == 403 && !isAuthEndpoint) {
+            final data = response.data;
+            if (data is Map && data['code'] == 'ACCOUNT_SUSPENDED') {
+              onSuspended?.call(
+                data['message']?.toString() ??
+                    'Your account has been temporarily suspended due to suspicious activity.',
+                data['reason']?.toString() ?? '',
+              );
             }
           }
           handler.next(response);
@@ -152,12 +163,22 @@ class ApiClient {
     }
 
     String msg = 'Request failed ($code)';
-    if (data is Map && data['message'] != null) {
-      msg = data['message'].toString();
+    String? errCode;
+    String? errReason;
+    if (data is Map) {
+      if (data['message'] != null) {
+        msg = data['message'].toString();
+      }
+      if (data['code'] != null) {
+        errCode = data['code'].toString();
+      }
+      if (data['reason'] != null) {
+        errReason = data['reason'].toString();
+      }
     } else if (data is String && data.isNotEmpty) {
       msg = data;
     }
-    throw ApiException(msg, statusCode: code);
+    throw ApiException(msg, statusCode: code, code: errCode, reason: errReason);
   }
 
   static String _friendlyDioError(DioException? error) {

@@ -1,10 +1,12 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:local_auth/local_auth.dart';
-import '../../../main.dart' show rootNavigatorKey;
+import '../../../main.dart' show rootNavigatorKey, rootScaffoldMessengerKey;
 import '../../../core/network/api_client.dart';
 import '../../../core/storage/offline_cache_service.dart';
 import '../../../core/storage/secure_storage_service.dart';
+import '../../../core/theme/app_theme.dart';
 import '../models/auth_models.dart';
 
 class AuthState {
@@ -68,6 +70,25 @@ class AuthNotifier extends StateNotifier<AuthState> {
     ApiClient.onUnauthorized = () {
       logout();
     };
+    ApiClient.onSuspended = (message, reason) {
+      handleSuspendedSession(message, reason);
+    };
+  }
+
+  Future<void> handleSuspendedSession(String message, String reason) async {
+    await logout();
+    final fullMsg = reason.trim().isNotEmpty
+        ? '$message Reason: ${reason.trim()}'
+        : message;
+    state = state.copyWith(error: fullMsg);
+    rootScaffoldMessengerKey.currentState?.showSnackBar(
+      SnackBar(
+        content: Text(fullMsg),
+        backgroundColor: AppColors.danger,
+        duration: const Duration(seconds: 8),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
   }
 
   final LocalAuthentication _localAuth = LocalAuthentication();
@@ -145,8 +166,13 @@ class AuthNotifier extends StateNotifier<AuthState> {
       await fetchBusiness();
       return const LoginOutcome(success: true);
     } on ApiException catch (e) {
-      state = state.copyWith(isLoading: false, error: e.message);
-      return LoginOutcome(success: false, message: e.message);
+      final fullMsg = (e.code == 'ACCOUNT_SUSPENDED' &&
+              e.reason != null &&
+              e.reason!.trim().isNotEmpty)
+          ? '${e.message}\nReason: ${e.reason!.trim()}'
+          : e.message;
+      state = state.copyWith(isLoading: false, error: fullMsg);
+      return LoginOutcome(success: false, message: fullMsg);
     } catch (e) {
       final msg = e.toString();
       state = state.copyWith(isLoading: false, error: msg);
@@ -176,8 +202,13 @@ class AuthNotifier extends StateNotifier<AuthState> {
       await fetchBusiness();
       return const LoginOutcome(success: true);
     } on ApiException catch (e) {
-      state = state.copyWith(isLoading: false, error: e.message);
-      return LoginOutcome(success: false, message: e.message);
+      final fullMsg = (e.code == 'ACCOUNT_SUSPENDED' &&
+              e.reason != null &&
+              e.reason!.trim().isNotEmpty)
+          ? '${e.message}\nReason: ${e.reason!.trim()}'
+          : e.message;
+      state = state.copyWith(isLoading: false, error: fullMsg);
+      return LoginOutcome(success: false, message: fullMsg);
     } catch (e) {
       final msg = e.toString();
       state = state.copyWith(isLoading: false, error: msg);
@@ -231,8 +262,13 @@ class AuthNotifier extends StateNotifier<AuthState> {
       );
       return const LoginOutcome(success: true);
     } on ApiException catch (e) {
-      state = state.copyWith(isLoading: false, error: e.message);
-      return LoginOutcome(success: false, message: e.message);
+      final fullMsg = (e.code == 'ACCOUNT_SUSPENDED' &&
+              e.reason != null &&
+              e.reason!.trim().isNotEmpty)
+          ? '${e.message}\nReason: ${e.reason!.trim()}'
+          : e.message;
+      state = state.copyWith(isLoading: false, error: fullMsg);
+      return LoginOutcome(success: false, message: fullMsg);
     } catch (e) {
       final msg = e.toString();
       state = state.copyWith(isLoading: false, error: msg);

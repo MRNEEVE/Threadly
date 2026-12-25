@@ -15,6 +15,7 @@ class InventoryState {
     this.selectedStockFilter = 'All',
     this.selectedSizeFilter = 'All',
     this.searchQuery = '',
+    this.lastWarning,
     this.error,
   });
 
@@ -26,6 +27,7 @@ class InventoryState {
   final String selectedStockFilter; // All, In Stock, Low Stock, Out of Stock
   final String selectedSizeFilter; // All, XS, S, M, L, XL, XXL
   final String searchQuery;
+  final String? lastWarning;
   final String? error;
 
   int get totalProducts => products.length;
@@ -83,6 +85,8 @@ class InventoryState {
     String? selectedStockFilter,
     String? selectedSizeFilter,
     String? searchQuery,
+    String? lastWarning,
+    bool clearLastWarning = false,
     String? error,
     bool clearError = false,
   }) {
@@ -95,6 +99,8 @@ class InventoryState {
       selectedStockFilter: selectedStockFilter ?? this.selectedStockFilter,
       selectedSizeFilter: selectedSizeFilter ?? this.selectedSizeFilter,
       searchQuery: searchQuery ?? this.searchQuery,
+      lastWarning:
+          clearLastWarning ? null : (lastWarning ?? this.lastWarning),
       error: clearError ? null : (error ?? this.error),
     );
   }
@@ -190,8 +196,9 @@ class InventoryNotifier extends StateNotifier<InventoryState> {
     if (isAtFreeTierLimit) {
       return 'Free tier limit reached (50 products). Upgrade to Premium (\$5/mo) for unlimited products.';
     }
+    state = state.copyWith(clearLastWarning: true);
     try {
-      await ApiClient.post(
+      final response = await ApiClient.post(
         '/api/products',
         data: {
           'productId': productId.trim(),
@@ -204,7 +211,12 @@ class InventoryNotifier extends StateNotifier<InventoryState> {
           'variants': variants.map((v) => v.toJson()).toList(),
         },
       );
+      final warningMsg =
+          response is Map ? response['warning']?.toString() : null;
       await loadProducts();
+      if (warningMsg != null && warningMsg.trim().isNotEmpty) {
+        state = state.copyWith(lastWarning: warningMsg.trim());
+      }
       return null;
     } on ApiException catch (e) {
       return e.message;

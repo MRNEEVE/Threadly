@@ -230,6 +230,7 @@ class ReceiptData {
     this.easypaisaMobile = '',
     this.easypaisaTrxId = '',
     this.note = '',
+    this.warning = '',
     this.isOfflineDraft = false,
   });
 
@@ -256,6 +257,7 @@ class ReceiptData {
   final String easypaisaMobile;
   final String easypaisaTrxId;
   final String note;
+  final String warning;
   final bool isOfflineDraft;
 
   factory ReceiptData.fromCheckoutResponse(Map<String, dynamic> json) {
@@ -294,6 +296,7 @@ class ReceiptData {
       easypaisaMobile: (ep['mobileNumber'] ?? '').toString(),
       easypaisaTrxId: (ep['trxId'] ?? '').toString(),
       note: (sale['note'] ?? '').toString(),
+      warning: (json['warning'] ?? '').toString(),
     );
   }
 }

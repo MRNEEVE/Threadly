@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../../core/constants/apparel_constants.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../main.dart' show rootScaffoldMessengerKey;
 import '../../../core/widgets/barcode_scanner_dialog.dart';
 import '../../../core/widgets/product_image_widget.dart';
 import '../models/product_model.dart';
@@ -171,15 +172,27 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
         SnackBar(content: Text(error), backgroundColor: AppColors.danger),
       );
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(_isEditing
-              ? 'Product updated successfully.'
-              : 'Product added successfully.'),
-          backgroundColor: AppColors.success,
-        ),
-      );
+      final warning = ref.read(inventoryProvider).lastWarning;
       Navigator.pop(context, 'saved');
+      if (warning != null && warning.isNotEmpty) {
+        rootScaffoldMessengerKey.currentState?.showSnackBar(
+          SnackBar(
+            content: Text('Warning: $warning'),
+            backgroundColor: AppColors.warning,
+            duration: const Duration(seconds: 7),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      } else {
+        rootScaffoldMessengerKey.currentState?.showSnackBar(
+          SnackBar(
+            content: Text(_isEditing
+                ? 'Product updated successfully.'
+                : 'Product added successfully.'),
+            backgroundColor: AppColors.success,
+          ),
+        );
+      }
     }
   }
 
