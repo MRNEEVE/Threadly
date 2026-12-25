@@ -250,9 +250,15 @@ export default function CustomerProfile() {
                     <div key={order._id} className="grid grid-cols-4 p-4 items-center hover:bg-gray-50 transition-colors">
                       <div className="flex items-center gap-2">
                         <span className="font-medium text-gray-900 text-sm">
-                          {order._id.substring(order._id.length - 6).toUpperCase()}
+                          {order.receiptNumber || order._id.substring(order._id.length - 6).toUpperCase()}
                         </span>
-                        <ExternalLink className="w-3 h-3 text-gray-400 cursor-pointer hover:text-gray-900" />
+                        <Link
+                          to={`/sales?search=${encodeURIComponent(order.receiptNumber || customer.name || '')}`}
+                          title="View transaction in Sales"
+                          className="text-gray-400 hover:text-gray-900 transition-colors"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </Link>
                       </div>
                       <div className="text-sm text-gray-600">{new Date(order.date || order.createdAt).toLocaleDateString()}</div>
                       <div className="text-sm font-semibold text-gray-900 text-right">Rs. {(order.totalAmount || 0).toLocaleString()}</div>

@@ -100,8 +100,8 @@ export default function Analytics() {
         if (!productSalesMap[pid]) {
           productSalesMap[pid] = {
             qty: 0,
-            name: item.product?.name || item.name || 'Unknown',
-            id: item.product?.productId || '',
+            name: item.product?.name || item.productName || item.name || 'Unknown',
+            id: item.product?.productId || item.productId || '',
             image: (item.product?.image && !item.product?.image.includes('1595777457583')) ? item.product.image : '',
           };
         }

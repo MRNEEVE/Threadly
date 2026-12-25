@@ -119,10 +119,15 @@ export default function POSScreen() {
   const [showTaxSelector, setShowTaxSelector] = useState(false);
   const [taxRate, setTaxRate] = useState<number>(0);
 
-  // Payment State (Easypaisa Exclusive)
-  const paymentMethod = 'Easypaisa';
+  // Payment State (Easypaisa, Cash, Card, Bank Transfer)
+  const [paymentMethod, setPaymentMethod] = useState<'Easypaisa' | 'Cash' | 'Card' | 'Bank Transfer'>('Easypaisa');
   const [easypaisaMobile, setEasypaisaMobile] = useState<string>('');
   const [easypaisaTrxId, setEasypaisaTrxId] = useState<string>('');
+  const [cashTenderedInput, setCashTenderedInput] = useState<string>('');
+  const [cardLast4, setCardLast4] = useState<string>('');
+  const [cardRefNumber, setCardRefNumber] = useState<string>('');
+  const [bankName, setBankName] = useState<string>('');
+  const [bankRefNumber, setBankRefNumber] = useState<string>('');
 
   // Processing & Receipts
   const [isProcessing, setIsProcessing] = useState(false);
@@ -427,6 +432,13 @@ export default function POSScreen() {
 
   const grandTotal = Math.max(0, taxableAmount + taxAmount);
 
+  const numericCashTendered =
+    paymentMethod === 'Cash'
+      ? Math.max(0, Number(cashTenderedInput) || grandTotal)
+      : grandTotal;
+  const computedChangeDue =
+    paymentMethod === 'Cash' ? Math.max(0, numericCashTendered - grandTotal) : 0;
+
   // Hold current active sale
   const handleHoldSale = async () => {
     if (cart.length === 0) {
@@ -530,11 +542,19 @@ export default function POSScreen() {
         discountValue,
         taxRate,
         paymentMethod,
-        cashTendered: grandTotal,
-        changeDue: 0,
+        cashTendered: numericCashTendered,
+        changeDue: computedChangeDue,
         easypaisaDetails: {
           mobileNumber: easypaisaMobile,
           trxId: easypaisaTrxId,
+        },
+        cardDetails: {
+          cardLast4,
+          cardRefNumber,
+        },
+        bankTransferDetails: {
+          bankName,
+          refNumber: bankRefNumber,
         },
       };
 
@@ -574,11 +594,19 @@ export default function POSScreen() {
         taxRate,
         totalAmount: grandTotal,
         paymentMethod,
-        cashTendered: grandTotal,
-        changeDue: 0,
+        cashTendered: numericCashTendered,
+        changeDue: computedChangeDue,
         easypaisaDetails: {
           mobileNumber: easypaisaMobile,
           trxId: easypaisaTrxId,
+        },
+        cardDetails: {
+          cardLast4,
+          cardRefNumber,
+        },
+        bankTransferDetails: {
+          bankName,
+          refNumber: bankRefNumber,
         },
       };
 
@@ -596,6 +624,11 @@ export default function POSScreen() {
       setTaxRate(0);
       setEasypaisaMobile('');
       setEasypaisaTrxId('');
+      setCashTenderedInput('');
+      setCardLast4('');
+      setCardRefNumber('');
+      setBankName('');
+      setBankRefNumber('');
       setCustomer(null);
 
       // Refresh stock counts
@@ -1411,48 +1444,148 @@ export default function POSScreen() {
               </div>
             </div>
 
-            {/* Payment Method (Easypaisa Exclusive) */}
-            <div className="p-3.5 bg-emerald-50/60 dark:bg-emerald-950/30 rounded-2xl border border-emerald-200 dark:border-emerald-800/60 space-y-2.5 animate-in fade-in duration-150">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-extrabold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
-                  <Smartphone className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                  Easypaisa Mobile Wallet / QR
-                </span>
-                <span className="text-[10px] font-mono font-black bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 rounded-full border border-emerald-500/30">
-                  Official Gateway
-                </span>
+            {/* Payment Method Selector */}
+            <div className="p-3 bg-emerald-50/60 dark:bg-emerald-950/30 rounded-2xl border border-emerald-200 dark:border-emerald-800/60 space-y-2.5 animate-in fade-in duration-150">
+              <div className="grid grid-cols-4 gap-1.5">
+                {(['Easypaisa', 'Cash', 'Card', 'Bank Transfer'] as const).map((method) => (
+                  <button
+                    key={method}
+                    type="button"
+                    onClick={() => setPaymentMethod(method)}
+                    className={clsx(
+                      'px-2 py-1.5 rounded-xl text-[10px] font-extrabold transition-all cursor-pointer border',
+                      paymentMethod === method
+                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                        : 'bg-white dark:bg-slate-950 text-gray-700 dark:text-slate-300 border-gray-200 dark:border-slate-700 hover:border-emerald-400'
+                    )}
+                  >
+                    {method === 'Bank Transfer' ? 'Bank' : method}
+                  </button>
+                ))}
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-[9px] font-bold text-gray-600 dark:text-slate-400 uppercase tracking-wider mb-0.5">
-                    Sender Mobile # (Optional)
-                  </label>
-                  <input
-                    type="text"
-                    value={easypaisaMobile}
-                    onChange={(e) => setEasypaisaMobile(e.target.value)}
-                    placeholder="0300-1234567"
-                    className="w-full text-xs font-mono font-bold bg-white dark:bg-slate-950 border border-gray-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-gray-900 dark:text-white focus:outline-none focus:border-emerald-500 shadow-2xs"
-                  />
-                </div>
+              {paymentMethod === 'Easypaisa' && (
+                <>
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-extrabold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
+                      <Smartphone className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                      Easypaisa Mobile Wallet / QR
+                    </span>
+                    <span className="text-[10px] font-mono font-black bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 rounded-full border border-emerald-500/30">
+                      Official Gateway
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[9px] font-bold text-gray-600 dark:text-slate-400 uppercase tracking-wider mb-0.5">
+                        Sender Mobile # (Optional)
+                      </label>
+                      <input
+                        type="text"
+                        value={easypaisaMobile}
+                        onChange={(e) => setEasypaisaMobile(e.target.value)}
+                        placeholder="0300-1234567"
+                        className="w-full text-xs font-mono font-bold bg-white dark:bg-slate-950 border border-gray-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-gray-900 dark:text-white focus:outline-none focus:border-emerald-500 shadow-2xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[9px] font-bold text-gray-600 dark:text-slate-400 uppercase tracking-wider mb-0.5">
+                        Easypaisa TRX ID (Optional)
+                      </label>
+                      <input
+                        type="text"
+                        value={easypaisaTrxId}
+                        onChange={(e) => setEasypaisaTrxId(e.target.value)}
+                        placeholder="e.g. EP-94821"
+                        className="w-full text-xs font-mono font-bold bg-white dark:bg-slate-950 border border-gray-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-gray-900 dark:text-white focus:outline-none focus:border-emerald-500 shadow-2xs"
+                      />
+                    </div>
+                  </div>
+                </>
+              )}
 
-                <div>
-                  <label className="block text-[9px] font-bold text-gray-600 dark:text-slate-400 uppercase tracking-wider mb-0.5">
-                    Easypaisa TRX ID (Optional)
-                  </label>
-                  <input
-                    type="text"
-                    value={easypaisaTrxId}
-                    onChange={(e) => setEasypaisaTrxId(e.target.value)}
-                    placeholder="e.g. EP-94821"
-                    className="w-full text-xs font-mono font-bold bg-white dark:bg-slate-950 border border-gray-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-gray-900 dark:text-white focus:outline-none focus:border-emerald-500 shadow-2xs"
-                  />
+              {paymentMethod === 'Cash' && (
+                <div className="grid grid-cols-2 gap-2 items-end">
+                  <div>
+                    <label className="block text-[9px] font-bold text-gray-600 dark:text-slate-400 uppercase tracking-wider mb-0.5">
+                      Cash Received (Rs.)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={cashTenderedInput}
+                      onChange={(e) => setCashTenderedInput(e.target.value)}
+                      placeholder={grandTotal ? String(grandTotal) : '0'}
+                      className="w-full text-xs font-mono font-bold bg-white dark:bg-slate-950 border border-gray-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-gray-900 dark:text-white focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+                  <div className="bg-white dark:bg-slate-950 border border-emerald-200 dark:border-emerald-800 rounded-lg px-2.5 py-1.5 flex items-center justify-between">
+                    <span className="text-[10px] font-bold text-gray-500 uppercase">Change Due</span>
+                    <span className="text-xs font-mono font-black text-emerald-700 dark:text-emerald-400">
+                      Rs. {computedChangeDue.toLocaleString()}
+                    </span>
+                  </div>
                 </div>
-              </div>
-              <p className="text-[10px] text-gray-500 dark:text-slate-400 leading-tight">
-                Customer scans store Easypaisa QR or transfers directly to your Easypaisa merchant wallet.
-              </p>
+              )}
+
+              {paymentMethod === 'Card' && (
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[9px] font-bold text-gray-600 dark:text-slate-400 uppercase tracking-wider mb-0.5">
+                      Card Last 4 Digits (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={4}
+                      value={cardLast4}
+                      onChange={(e) => setCardLast4(e.target.value.replace(/\D/g, ''))}
+                      placeholder="4242"
+                      className="w-full text-xs font-mono font-bold bg-white dark:bg-slate-950 border border-gray-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-gray-900 dark:text-white focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[9px] font-bold text-gray-600 dark:text-slate-400 uppercase tracking-wider mb-0.5">
+                      Approval / Ref # (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={cardRefNumber}
+                      onChange={(e) => setCardRefNumber(e.target.value)}
+                      placeholder="POS-8492"
+                      className="w-full text-xs font-mono font-bold bg-white dark:bg-slate-950 border border-gray-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-gray-900 dark:text-white focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {paymentMethod === 'Bank Transfer' && (
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[9px] font-bold text-gray-600 dark:text-slate-400 uppercase tracking-wider mb-0.5">
+                      Bank Name (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={bankName}
+                      onChange={(e) => setBankName(e.target.value)}
+                      placeholder="Meezan / HBL"
+                      className="w-full text-xs font-bold bg-white dark:bg-slate-950 border border-gray-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-gray-900 dark:text-white focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[9px] font-bold text-gray-600 dark:text-slate-400 uppercase tracking-wider mb-0.5">
+                      Transfer Ref # (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={bankRefNumber}
+                      onChange={(e) => setBankRefNumber(e.target.value)}
+                      placeholder="FT-99201"
+                      className="w-full text-xs font-mono font-bold bg-white dark:bg-slate-950 border border-gray-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-gray-900 dark:text-white focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Bottom Action Row: Hold Sale & Primary Complete Sale Button */}

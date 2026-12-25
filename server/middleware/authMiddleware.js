@@ -5,7 +5,9 @@ import { getJwtSecret } from '../utils/jwt.js';
 export const isAdminUser = (user) => {
   if (!user) return false;
   if (user.role === 'admin') return true;
-  const adminEmailsRaw = process.env.ADMIN_EMAIL || '';
+  const adminEmailsRaw = [process.env.ADMIN_EMAILS, process.env.ADMIN_EMAIL]
+    .filter(Boolean)
+    .join(',');
   if (!adminEmailsRaw.trim()) return false;
   const adminEmails = adminEmailsRaw
     .split(',')

@@ -62,7 +62,7 @@ export default function POSReturnsModal({
   // Selected return states mapped by item index or ID
   const [returnState, setReturnState] = useState<Record<number, ReturnItemState>>({});
   const [returnReason, setReturnReason] = useState('Size mismatch');
-  const [refundMethod] = useState<'Easypaisa'>('Easypaisa');
+  const [refundMethod, setRefundMethod] = useState<'Easypaisa' | 'Cash' | 'Card' | 'Bank Transfer'>('Easypaisa');
   const [isProcessing, setIsProcessing] = useState(false);
 
   // Load recent sales when modal opens
@@ -473,9 +473,16 @@ export default function POSReturnsModal({
 
                 <div>
                   <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">Refund Method</label>
-                  <div className="w-full text-xs font-bold px-3 py-2 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800 rounded-xl text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
-                    <span>Easypaisa Mobile Wallet Reversal</span>
-                  </div>
+                  <select
+                    value={refundMethod}
+                    onChange={(e) => setRefundMethod(e.target.value as 'Easypaisa' | 'Cash' | 'Card' | 'Bank Transfer')}
+                    className="w-full text-xs font-semibold px-2 py-1.5 bg-gray-100 dark:bg-slate-900 border border-gray-300 dark:border-slate-700 rounded-xl"
+                  >
+                    <option value="Easypaisa">Easypaisa Reversal</option>
+                    <option value="Cash">Cash Drawer Refund</option>
+                    <option value="Card">Card Reversal</option>
+                    <option value="Bank Transfer">Bank Transfer</option>
+                  </select>
                 </div>
               </div>
 

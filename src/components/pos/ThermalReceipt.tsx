@@ -216,30 +216,85 @@ export default function ThermalReceipt({ receipt, onClose }: ThermalReceiptProps
             <div className="text-[10px] space-y-0.5 border-b border-dashed border-gray-400 pb-2">
               <div className="flex justify-between">
                 <span>Payment Mode:</span>
-                <span className="font-bold uppercase">{receipt.paymentMethod}</span>
+                <span className="font-bold uppercase">{receipt.paymentMethod || 'Easypaisa'}</span>
               </div>
-              <div className="pt-1 space-y-0.5 border-t border-dashed border-gray-300">
-                <div className="flex justify-between font-bold text-emerald-800">
-                  <span>Channel:</span>
-                  <span>Easypaisa Mobile Wallet</span>
-                </div>
-                {receipt.easypaisaDetails?.mobileNumber && (
-                  <div className="flex justify-between text-[9px] text-gray-600">
-                    <span>Sender Account:</span>
-                    <span className="font-mono">{receipt.easypaisaDetails.mobileNumber}</span>
+              {receipt.paymentMethod === 'Cash' ? (
+                <div className="pt-1 space-y-0.5 border-t border-dashed border-gray-300">
+                  <div className="flex justify-between text-gray-700">
+                    <span>Cash Received:</span>
+                    <span className="font-mono font-bold">
+                      {currency} {(receipt.cashTendered || receipt.totalAmount).toLocaleString()}
+                    </span>
                   </div>
-                )}
-                {receipt.easypaisaDetails?.trxId && (
-                  <div className="flex justify-between text-[9px] text-gray-600">
-                    <span>Easypaisa TRX ID:</span>
-                    <span className="font-mono font-bold text-black">{receipt.easypaisaDetails.trxId}</span>
+                  <div className="flex justify-between font-bold text-emerald-800">
+                    <span>Change Due:</span>
+                    <span className="font-mono">
+                      {currency} {(receipt.changeDue || 0).toLocaleString()}
+                    </span>
                   </div>
-                )}
-                <div className="flex justify-between font-bold text-emerald-800 pt-0.5">
-                  <span>Paid via Easypaisa:</span>
-                  <span>{currency} {receipt.totalAmount.toLocaleString()}</span>
                 </div>
-              </div>
+              ) : receipt.paymentMethod === 'Card' ? (
+                <div className="pt-1 space-y-0.5 border-t border-dashed border-gray-300">
+                  {receipt.cardDetails?.cardLast4 && (
+                    <div className="flex justify-between text-[9px] text-gray-600">
+                      <span>Card Ending:</span>
+                      <span className="font-mono">•••• {receipt.cardDetails.cardLast4}</span>
+                    </div>
+                  )}
+                  {receipt.cardDetails?.cardRefNumber && (
+                    <div className="flex justify-between text-[9px] text-gray-600">
+                      <span>Auth / Ref #:</span>
+                      <span className="font-mono font-bold text-black">{receipt.cardDetails.cardRefNumber}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between font-bold text-emerald-800 pt-0.5">
+                    <span>Paid via Card:</span>
+                    <span>{currency} {receipt.totalAmount.toLocaleString()}</span>
+                  </div>
+                </div>
+              ) : receipt.paymentMethod === 'Bank Transfer' ? (
+                <div className="pt-1 space-y-0.5 border-t border-dashed border-gray-300">
+                  {receipt.bankTransferDetails?.bankName && (
+                    <div className="flex justify-between text-[9px] text-gray-600">
+                      <span>Bank:</span>
+                      <span className="font-mono">{receipt.bankTransferDetails.bankName}</span>
+                    </div>
+                  )}
+                  {receipt.bankTransferDetails?.refNumber && (
+                    <div className="flex justify-between text-[9px] text-gray-600">
+                      <span>Transfer Ref #:</span>
+                      <span className="font-mono font-bold text-black">{receipt.bankTransferDetails.refNumber}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between font-bold text-emerald-800 pt-0.5">
+                    <span>Paid via Bank Transfer:</span>
+                    <span>{currency} {receipt.totalAmount.toLocaleString()}</span>
+                  </div>
+                </div>
+              ) : (
+                <div className="pt-1 space-y-0.5 border-t border-dashed border-gray-300">
+                  <div className="flex justify-between font-bold text-emerald-800">
+                    <span>Channel:</span>
+                    <span>{receipt.paymentMethod === 'Split' ? 'Split Payment' : 'Easypaisa Mobile Wallet'}</span>
+                  </div>
+                  {receipt.easypaisaDetails?.mobileNumber && (
+                    <div className="flex justify-between text-[9px] text-gray-600">
+                      <span>Sender Account:</span>
+                      <span className="font-mono">{receipt.easypaisaDetails.mobileNumber}</span>
+                    </div>
+                  )}
+                  {receipt.easypaisaDetails?.trxId && (
+                    <div className="flex justify-between text-[9px] text-gray-600">
+                      <span>Easypaisa TRX ID:</span>
+                      <span className="font-mono font-bold text-black">{receipt.easypaisaDetails.trxId}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between font-bold text-emerald-800 pt-0.5">
+                    <span>Paid via {receipt.paymentMethod || 'Easypaisa'}:</span>
+                    <span>{currency} {receipt.totalAmount.toLocaleString()}</span>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Simulated Barcode */}

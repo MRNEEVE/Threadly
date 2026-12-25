@@ -94,7 +94,9 @@ export const updateProduct = async (req, res) => {
       product.price = price !== undefined ? price : product.price;
       product.costPrice = costPrice !== undefined ? costPrice : product.costPrice;
       product.stock = stock !== undefined ? stock : product.stock;
-      product.image = image || product.image;
+      if (image !== undefined) {
+        product.image = image;
+      }
       product.variants = variants || product.variants;
       
       const updatedProduct = await product.save();

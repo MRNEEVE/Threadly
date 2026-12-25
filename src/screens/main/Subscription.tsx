@@ -82,6 +82,15 @@ export default function Subscription() {
   };
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const status = params.get('checkout');
+    if (status === 'success') {
+      setCheckoutSuccessMessage(
+        'Checkout completed! Your subscription status has been refreshed.'
+      );
+    } else if (status === 'cancelled') {
+      setCheckoutError('Checkout was cancelled before payment completed.');
+    }
     fetchSubscription();
     return () => {
       refreshTimersRef.current.forEach((id) => window.clearTimeout(id));

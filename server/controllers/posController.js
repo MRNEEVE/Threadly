@@ -187,7 +187,32 @@ export const posCheckout = async (req, res) => {
       finalCustomerId = cust._id;
     }
 
-    // 5. Create Sale Record
+    // 5. Validate & normalize payment method details
+    const ALLOWED_PAYMENT_METHODS = new Set([
+      'Easypaisa',
+      'Cash',
+      'Card',
+      'Bank Transfer',
+      'Split',
+    ]);
+    const normalizedMethod = ALLOWED_PAYMENT_METHODS.has(paymentMethod)
+      ? paymentMethod
+      : 'Easypaisa';
+    const numericCashTendered =
+      normalizedMethod === 'Cash'
+        ? Math.max(0, Number(cashTendered) || computedTotalAmount)
+        : computedTotalAmount;
+    const numericChangeDue =
+      normalizedMethod === 'Cash'
+        ? Math.max(0, numericCashTendered - computedTotalAmount)
+        : Math.max(0, Number(changeDue) || 0);
+    const normalizedSplitPayments = Array.isArray(splitPayments)
+      ? splitPayments
+          .filter((sp) => sp && sp.method && Number(sp.amount) > 0)
+          .map((sp) => ({ method: String(sp.method), amount: Number(sp.amount) }))
+      : [];
+
+    // 6. Create Sale Record
     const sale = new Sale({
       user: userId,
       customer: finalCustomerId || undefined,
@@ -207,13 +232,23 @@ export const posCheckout = async (req, res) => {
       paymentStatus: 'Paid',
       orderType: 'POS',
       receiptNumber,
-      paymentMethod: 'Easypaisa',
-      cashTendered: computedTotalAmount,
-      changeDue: 0,
-      splitPayments: [],
+      paymentMethod: normalizedMethod,
+      cashTendered: numericCashTendered,
+      changeDue: numericChangeDue,
+      splitPayments: normalizedSplitPayments,
       easypaisaDetails: {
         mobileNumber: easypaisaDetails?.mobileNumber || '',
         trxId: easypaisaDetails?.trxId || '',
+      },
+      cardDetails: {
+        cardType: cardDetails?.cardType || cardDetails?.type || '',
+        cardBank: cardDetails?.cardBank || cardDetails?.bank || '',
+        cardLast4: cardDetails?.cardLast4 || cardDetails?.last4 || '',
+        cardRefNumber: cardDetails?.cardRefNumber || cardDetails?.reference || '',
+      },
+      bankTransferDetails: {
+        bankName: bankTransferDetails?.bankName || '',
+        refNumber: bankTransferDetails?.refNumber || bankTransferDetails?.reference || '',
       },
       cashierName: req.user.name || 'Counter Cashier',
       note: note || '',

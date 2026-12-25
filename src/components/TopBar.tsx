@@ -52,6 +52,16 @@ export default function TopBar() {
   const [isLoadingNotifs, setIsLoadingNotifs] = useState(false);
   const [notifFilter, setNotifFilter] = useState<'all' | 'unread'>('all');
   const [soundActive, setSoundActive] = useState<boolean>(() => isSoundEnabled());
+  const [globalSearch, setGlobalSearch] = useState('');
+  const [showSearchResults, setShowSearchResults] = useState(false);
+  const [searchResults, setSearchResults] = useState<{
+    products: any[];
+    customers: any[];
+    sales: any[];
+  }>({ products: [], customers: [], sales: [] });
+  const [isSearchingGlobal, setIsSearchingGlobal] = useState(false);
+  const searchRef = useRef<HTMLDivElement>(null);
+
   const notifRef = useRef<HTMLDivElement>(null);
   const prevUnreadRef = useRef<number | null>(null);
 
@@ -142,10 +152,68 @@ export default function TopBar() {
       if (notifRef.current && !notifRef.current.contains(event.target as Node)) {
         setShowNotifications(false);
       }
+      if (searchRef.current && !searchRef.current.contains(event.target as Node)) {
+        setShowSearchResults(false);
+      }
     };
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
+
+  useEffect(() => {
+    const q = globalSearch.trim().toLowerCase();
+    if (!q || !user) {
+      setSearchResults({ products: [], customers: [], sales: [] });
+      setIsSearchingGlobal(false);
+      return;
+    }
+
+    const timer = setTimeout(async () => {
+      setIsSearchingGlobal(true);
+      try {
+        const [prodRes, custRes, saleRes] = await Promise.all([
+          authFetch('/api/products').catch(() => null),
+          authFetch('/api/customers').catch(() => null),
+          authFetch('/api/sales').catch(() => null),
+        ]);
+        const [prods, custs, sales] = await Promise.all([
+          prodRes?.ok ? prodRes.json() : [],
+          custRes?.ok ? custRes.json() : [],
+          saleRes?.ok ? saleRes.json() : [],
+        ]);
+        setSearchResults({
+          products: (Array.isArray(prods) ? prods : [])
+            .filter(
+              (p: any) =>
+                p.name?.toLowerCase().includes(q) ||
+                p.productId?.toLowerCase().includes(q) ||
+                p.category?.toLowerCase().includes(q)
+            )
+            .slice(0, 4),
+          customers: (Array.isArray(custs) ? custs : [])
+            .filter(
+              (c: any) =>
+                c.name?.toLowerCase().includes(q) ||
+                c.phone?.toLowerCase().includes(q)
+            )
+            .slice(0, 3),
+          sales: (Array.isArray(sales) ? sales : [])
+            .filter(
+              (s: any) =>
+                s.receiptNumber?.toLowerCase().includes(q) ||
+                s.customerName?.toLowerCase().includes(q)
+            )
+            .slice(0, 3),
+        });
+      } catch {
+        // ignore search errors
+      } finally {
+        setIsSearchingGlobal(false);
+      }
+    }, 250);
+
+    return () => clearTimeout(timer);
+  }, [globalSearch, user]);
 
   const handleLogout = () => {
     logout();
@@ -280,15 +348,117 @@ export default function TopBar() {
   return (
     <header className="h-[72px] bg-white dark:bg-slate-900 border-b border-gray-200 dark:border-slate-800 flex items-center justify-between px-8 shrink-0 relative z-30 transition-colors">
       {/* Search */}
-      <div className="flex-1 max-w-md">
+      <div className="flex-1 max-w-md relative" ref={searchRef}>
         <div className="relative group">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400 group-focus-within:text-brand-800 dark:group-focus-within:text-brand-400 transition-colors" />
           <input 
             type="text" 
-            placeholder={t('topbar.searchPlaceholder', 'Search anything...')} 
-            className="w-full pl-10 pr-4 py-2.5 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-lg text-sm text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 transition-all"
+            value={globalSearch}
+            onFocus={() => { if (globalSearch.trim()) setShowSearchResults(true); }}
+            onChange={(e) => {
+              setGlobalSearch(e.target.value);
+              setShowSearchResults(e.target.value.trim().length > 0);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                setShowSearchResults(false);
+              }
+            }}
+            placeholder={t('topbar.searchPlaceholder', 'Search products, customers, or receipts...')} 
+            className="w-full pl-10 pr-8 py-2.5 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-lg text-sm text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 transition-all"
           />
+          {globalSearch && (
+            <button
+              type="button"
+              onClick={() => {
+                setGlobalSearch('');
+                setShowSearchResults(false);
+              }}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
         </div>
+
+        {showSearchResults && globalSearch.trim() && (
+          <div className="absolute left-0 right-0 top-full mt-2 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-xl shadow-2xl max-h-96 overflow-y-auto z-50 p-2 space-y-2">
+            {isSearchingGlobal ? (
+              <div className="py-6 text-center text-xs text-gray-400 flex items-center justify-center gap-2">
+                <Loader2 className="w-4 h-4 animate-spin text-brand-700" />
+                <span>Searching store records...</span>
+              </div>
+            ) : searchResults.products.length === 0 &&
+              searchResults.customers.length === 0 &&
+              searchResults.sales.length === 0 ? (
+              <div className="py-6 text-center text-xs text-gray-500">
+                No matches found for &ldquo;{globalSearch.trim()}&rdquo;
+              </div>
+            ) : (
+              <>
+                {searchResults.products.length > 0 && (
+                  <div>
+                    <p className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-gray-400">Products</p>
+                    {searchResults.products.map((p: any) => (
+                      <button
+                        key={p._id}
+                        type="button"
+                        onClick={() => {
+                          setShowSearchResults(false);
+                          navigate(`/products/${p._id}`);
+                        }}
+                        className="w-full px-2.5 py-2 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-800 flex items-center justify-between text-left text-xs cursor-pointer"
+                      >
+                        <span className="font-semibold text-gray-900 dark:text-white truncate">{p.name}</span>
+                        <span className="font-mono text-gray-500 ml-2 shrink-0">Rs. {(p.price || 0).toLocaleString()}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {searchResults.customers.length > 0 && (
+                  <div>
+                    <p className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-gray-400">Customers</p>
+                    {searchResults.customers.map((c: any) => (
+                      <button
+                        key={c._id}
+                        type="button"
+                        onClick={() => {
+                          setShowSearchResults(false);
+                          navigate(`/customers/${c._id}`);
+                        }}
+                        className="w-full px-2.5 py-2 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-800 flex items-center justify-between text-left text-xs cursor-pointer"
+                      >
+                        <span className="font-semibold text-gray-900 dark:text-white truncate">{c.name}</span>
+                        <span className="font-mono text-gray-500 ml-2 shrink-0">{c.phone || ''}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {searchResults.sales.length > 0 && (
+                  <div>
+                    <p className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-gray-400">Sales / Receipts</p>
+                    {searchResults.sales.map((s: any) => (
+                      <button
+                        key={s._id}
+                        type="button"
+                        onClick={() => {
+                          setShowSearchResults(false);
+                          navigate(`/sales?search=${encodeURIComponent(s.receiptNumber || s.customerName || '')}`);
+                        }}
+                        className="w-full px-2.5 py-2 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-800 flex items-center justify-between text-left text-xs cursor-pointer"
+                      >
+                        <span className="font-semibold text-gray-900 dark:text-white truncate">
+                          {s.receiptNumber || s.customerName || 'Sale'}
+                        </span>
+                        <span className="font-mono text-emerald-600 ml-2 shrink-0">Rs. {(s.totalAmount || 0).toLocaleString()}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Right Side */}

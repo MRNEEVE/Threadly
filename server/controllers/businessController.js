@@ -1,13 +1,16 @@
 import Business from '../models/Business.js';
 import { validateOptionalPakistaniPhone } from '../utils/phoneValidation.js';
 
-const VALID_OUTFIT_GENDERS = new Set(['MEN', 'WOMEN', 'UNISEX']);
+const VALID_OUTFIT_GENDERS = new Set(['MEN', 'WOMEN', 'UNISEX', 'KIDS']);
 
 function resolveOutfitGender(explicitGender, businessType) {
   if (explicitGender && VALID_OUTFIT_GENDERS.has(String(explicitGender).toUpperCase())) {
     return String(explicitGender).toUpperCase();
   }
   const normalized = String(businessType || '').toLowerCase();
+  if (normalized.includes('kid') || normalized.includes('child')) {
+    return 'KIDS';
+  }
   if (normalized.includes('women') || normalized.includes('female')) {
     return 'WOMEN';
   }

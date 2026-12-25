@@ -235,8 +235,8 @@ export default function Reports() {
     const map: Record<string, { name: string; category: string; unitsSold: number; revenue: number }> = {};
     filteredSales.forEach((sale) => {
       (sale.items || []).forEach((item: any) => {
-        const id = item.product?._id || item.product || item.name || 'Unknown';
-        const name = item.product?.name || item.name || 'Garment Item';
+        const id = item.product?._id || item.product || item.productId || item.productName || item.name || 'Unknown';
+        const name = item.product?.name || item.productName || item.name || 'Garment Item';
         const category = item.product?.category || 'Garments';
         if (!map[id]) {
           map[id] = { name, category, unitsSold: 0, revenue: 0 };

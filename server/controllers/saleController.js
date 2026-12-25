@@ -75,8 +75,9 @@ export const createSale = async (req, res) => {
       let pName = (item.productName || item.name || '').trim();
 
       let product = null;
+      let wasAutoCreated = false;
       if (productId && mongoose.Types.ObjectId.isValid(productId)) {
-        product = await Product.findById(productId);
+        product = await Product.findOne({ _id: productId, user: req.user._id });
       }
 
       // If no DB product found by ID, search by name
@@ -100,13 +101,14 @@ export const createSale = async (req, res) => {
           costPrice: Math.round((Number(item.price) || 0) * 0.7),
           stock: Math.max(0, 50 - (Number(item.qty) || 1)),
         });
+        wasAutoCreated = true;
       }
 
       if (product) {
         productId = product._id;
         pName = product.name;
         // Deduct stock if product existed previously
-        if (product.createdAt && (Date.now() - new Date(product.createdAt).getTime() > 1000)) {
+        if (!wasAutoCreated) {
           product.stock = Math.max(0, product.stock - (Number(item.qty) || 1));
           await product.save();
         }
@@ -207,7 +209,7 @@ export const deleteSale = async (req, res) => {
     // Restore stock for each product in the sale
     for (const item of sale.items) {
       if (item.product) {
-        const product = await Product.findById(item.product);
+        const product = await Product.findOne({ _id: item.product, user: req.user._id });
         if (product) {
           product.stock = product.stock + (item.qty || 0);
           await product.save();

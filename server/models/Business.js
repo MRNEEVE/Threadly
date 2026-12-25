@@ -17,7 +17,7 @@ const businessSchema = new mongoose.Schema(
     },
     outfitGender: {
       type: String,
-      enum: ['MEN', 'WOMEN', 'UNISEX'],
+      enum: ['MEN', 'WOMEN', 'UNISEX', 'KIDS'],
       default: 'UNISEX',
     },
     city: {

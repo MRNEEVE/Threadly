@@ -88,19 +88,45 @@ export const verifyPayment = async (req, res) => {
 
     console.log(`[Safepay] Verifying payment for tracker: ${tracker}, user: ${req.user?._id}`);
 
+    // Verify tracker status with Safepay Reporter API before granting subscription
+    const safepayBase = (process.env.SAFEPAY_BASE_URL || 'https://sandbox.api.getsafepay.com').replace(/\/+$/, '');
+    const secretKey = process.env.SAFEPAY_SECRET_KEY;
+    if (!secretKey) {
+      return res.status(500).json({ success: false, message: 'Safepay is not configured on this server.' });
+    }
+
+    const verifyRes = await fetch(`${safepayBase}/reporter/api/v1/payments/${encodeURIComponent(tracker)}`, {
+      headers: {
+        'X-SFPY-MERCHANT-SECRET': secretKey,
+        'Content-Type': 'application/json',
+      },
+    });
+    const verifyData = await verifyRes.json().catch(() => ({}));
+    const trackerState = String(
+      verifyData?.data?.state || verifyData?.data?.tracker?.state || ''
+    ).toUpperCase();
+
+    if (!verifyRes.ok || !['PAID', 'COMPLETED', 'TRACKER_ENDED'].includes(trackerState)) {
+      return res.status(400).json({
+        success: false,
+        verified: false,
+        message: 'Safepay payment is not completed or could not be verified.',
+      });
+    }
+
     const user = await User.findById(req.user._id);
     if (!user) {
       return res.status(404).json({ success: false, message: 'User not found.' });
     }
 
-    const invoiceId = `SP-${Date.now().toString().slice(-6)}-${Math.floor(1000 + Math.random() * 9000)}`;
+    const invoiceId = `SP-${tracker.slice(-8)}`;
 
     if (!user.billingHistory) {
       user.billingHistory = [];
     }
 
     // Plan upgrade (Premium / Annual)
-    const selectedPlan = plan || 'Premium';
+    const selectedPlan = plan === 'Annual' ? 'Annual' : 'Premium';
     let periodDays = 30;
     let amount = 1499;
 
@@ -109,27 +135,31 @@ export const verifyPayment = async (req, res) => {
       amount = 14390;
     }
 
-    user.subscriptionTier = selectedPlan;
-    user.subscriptionExpiresAt = new Date(Date.now() + periodDays * 24 * 60 * 60 * 1000);
+    const alreadyRecorded = user.billingHistory.some((b) => b.invoiceId === invoiceId);
+    if (!alreadyRecorded) {
+      user.subscriptionTier = selectedPlan;
+      user.subscriptionExpiresAt = new Date(Date.now() + periodDays * 24 * 60 * 60 * 1000);
 
-    user.billingHistory.unshift({
-      planName: `${selectedPlan} Plan (${periodDays === 365 ? '1 Year' : '1 Month'})`,
-      amount,
-      paymentMethod: 'Easypaisa',
-      date: new Date(),
-      status: 'Paid',
-      invoiceId,
-    });
+      user.billingHistory.unshift({
+        planName: `${selectedPlan} Plan (${periodDays === 365 ? '1 Year' : '1 Month'})`,
+        amount,
+        paymentMethod: 'Easypaisa',
+        date: new Date(),
+        status: 'Paid',
+        invoiceId,
+      });
 
-    await user.save();
+      await user.save();
 
-    await Notification.create({
-      user: user._id,
-      title: 'Subscription Activated via Safepay',
-      message: `Your account was upgraded to ${selectedPlan} Plan via Safepay (Rs. ${amount.toLocaleString()}). Enjoy all premium features! Invoice: ${invoiceId}`,
-      type: 'subscription',
-      read: false,
-    });
+      await Notification.create({
+        user: user._id,
+        title: 'Subscription Activated via Safepay',
+        message: `Your account was upgraded to ${selectedPlan} Plan via Safepay (Rs. ${amount.toLocaleString()}). Invoice: ${invoiceId}`,
+        type: 'system',
+        link: '/subscription',
+        isRead: false,
+      });
+    }
 
     return res.json({
       success: true,
@@ -157,18 +187,26 @@ export const safepayWebhook = async (req, res) => {
     const signature = req.headers['x-sfpy-signature'];
     const secretKey = process.env.SAFEPAY_SECRET_KEY;
 
-    // Verify webhook signature if provided
-    if (signature && secretKey) {
-      const payload = JSON.stringify(req.body);
-      const expectedSignature = crypto
-        .createHmac('sha256', secretKey)
-        .update(payload)
-        .digest('hex');
+    if (!secretKey) {
+      return res.status(500).json({ message: 'Safepay secret key not configured' });
+    }
+    if (!signature) {
+      return res.status(401).json({ message: 'Missing Safepay webhook signature' });
+    }
 
-      if (signature !== expectedSignature) {
-        console.warn('[Safepay Webhook] Signature verification failed');
-        return res.status(403).json({ message: 'Invalid webhook signature' });
-      }
+    const payload = Buffer.isBuffer(req.rawBody)
+      ? req.rawBody.toString('utf8')
+      : JSON.stringify(req.body ?? {});
+    const expectedSignature = crypto
+      .createHmac('sha256', secretKey)
+      .update(payload)
+      .digest('hex');
+
+    const sigBuf = Buffer.from(String(signature), 'utf8');
+    const expBuf = Buffer.from(expectedSignature, 'utf8');
+    if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+      console.warn('[Safepay Webhook] Signature verification failed');
+      return res.status(403).json({ message: 'Invalid webhook signature' });
     }
 
     const event = req.body;

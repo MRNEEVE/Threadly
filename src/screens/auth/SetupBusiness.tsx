@@ -197,7 +197,7 @@ export default function SetupBusiness() {
                   Outfit Type
                 </span>
               </label>
-              <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Outfit Type">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2" role="radiogroup" aria-label="Outfit Type">
                 {OUTFIT_GENDER_OPTIONS.map((option) => {
                   const isSelected = outfitGender === option.value;
                   return (

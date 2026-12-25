@@ -52,10 +52,16 @@ const allowedOrigins = [
 
 const allowedOriginSet = new Set(allowedOrigins);
 const netlifyOriginPattern = /^https:\/\/[a-z0-9-]+(?:--[a-z0-9-]+)?\.netlify\.app$/i;
+const localDevOriginPattern = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i;
 
 app.use(cors({
   origin: (origin, callback) => {
-    if (!origin || allowedOriginSet.has(origin) || netlifyOriginPattern.test(origin)) {
+    if (
+      !origin ||
+      allowedOriginSet.has(origin) ||
+      netlifyOriginPattern.test(origin) ||
+      localDevOriginPattern.test(origin)
+    ) {
       return callback(null, true);
     }
     return callback(null, false);
@@ -65,7 +71,11 @@ app.use(cors({
 app.use(express.json({
   limit: '50mb',
   verify: (req, _res, buf) => {
-    if (req.originalUrl && req.originalUrl.startsWith('/api/webhooks/')) {
+    if (
+      req.originalUrl &&
+      (req.originalUrl.startsWith('/api/webhooks/') ||
+        req.originalUrl.startsWith('/api/payments/safepay-webhook'))
+    ) {
       req.rawBody = buf;
     }
   },
@@ -76,6 +86,14 @@ app.get('/api', (req, res) => {
   res.send('API is running...');
 });
 
+app.get('/api/health', (req, res) => {
+  res.json({
+    status: 'ok',
+    dbReady,
+    timestamp: new Date().toISOString(),
+  });
+});
+
 let dbReady = false;
 let dbError = null;
 let dbReadyPromise = null;
@@ -83,7 +101,7 @@ let dbReadyPromise = null;
 // Wait for MongoDB initialization on cold start / nodemon restarts so port 5000
 // stays open immediately and Vite proxy does not fail with ECONNREFUSED.
 app.use('/api', async (req, res, next) => {
-  if (req.path === '/' || req.path.startsWith('/public') || dbReady) return next();
+  if (req.path === '/' || req.path === '/health' || req.path.startsWith('/public') || dbReady) return next();
   if (dbError) {
     return res.status(503).json({ message: 'Database unavailable, please try again shortly.' });
   }

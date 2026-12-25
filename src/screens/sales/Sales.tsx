@@ -1,5 +1,5 @@
 import { Search, Plus, Trash2, Calendar, Clock, LayoutGrid, List, Receipt, Printer, ShoppingBag, TrendingUp, Tag, Coins } from 'lucide-react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import { Card, CardContent } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
@@ -12,8 +12,9 @@ import clsx from 'clsx';
 export default function Sales() {
   const { t } = useLanguage();
   const location = useLocation();
+  const [searchParams] = useSearchParams();
   const [salesList, setSalesList] = useState<any[]>([]);
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState(() => searchParams.get('search') || '');
   const [loading, setLoading] = useState(true);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);

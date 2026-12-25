@@ -16,6 +16,16 @@ const SUCCESS_WEBHOOK_EVENTS = new Set([
   'order.paid',
 ]);
 
+const CANCEL_OR_FAIL_WEBHOOK_EVENTS = new Set([
+  'subscription.canceled',
+  'subscription.cancelled',
+  'subscription.expired',
+  'subscription.revoked',
+  'payment.failed',
+  'invoice.payment_failed',
+  'checkout.expired',
+]);
+
 function timingSafeEqualStr(a, b) {
   if (typeof a !== 'string' || typeof b !== 'string') return false;
   const bufA = Buffer.from(a, 'utf8');
@@ -173,7 +183,7 @@ function resolveTierFromWebhook(obj, eventData) {
 // @access  Private
 export const createKelviqCheckout = async (req, res) => {
   try {
-    const { chargePeriod, userId } = req.body || {};
+    const { chargePeriod, userId, uiMode, successUrl, cancelUrl } = req.body || {};
 
     if (!chargePeriod || !VALID_CHARGE_PERIODS.has(chargePeriod)) {
       return res.status(400).json({
@@ -199,7 +209,30 @@ export const createKelviqCheckout = async (req, res) => {
     }
 
     const baseUrl = (process.env.KELVIQ_BASE_URL || 'https://sandboxapi.kelviq.com').replace(/\/+$/, '');
-    const planIdentifier = process.env.KELVIQ_PLAN_IDENTIFIER || 'pro-monthly';
+    const planIdentifier =
+      (chargePeriod === 'YEARLY'
+        ? process.env.KELVIQ_PLAN_IDENTIFIER_ANNUAL || process.env.KELVIQ_ANNUAL_PLAN_IDENTIFIER
+        : null) ||
+      process.env.KELVIQ_PLAN_IDENTIFIER ||
+      'pro-monthly';
+
+    const resolvedUiMode = uiMode === 'hosted' ? 'hosted' : 'embedded';
+    const appOrigin = (process.env.APP_URL || 'https://usethreadly.com').replace(/\/+$/, '');
+    const resolvedSuccessUrl = successUrl || `${appOrigin}/subscription?checkout=success`;
+    const resolvedCancelUrl = cancelUrl || `${appOrigin}/subscription?checkout=cancelled`;
+
+    const checkoutPayload = {
+      planIdentifier,
+      chargePeriod,
+      customerId,
+      uiMode: resolvedUiMode,
+      successUrl: resolvedSuccessUrl,
+      cancelUrl: resolvedCancelUrl,
+      metadata: {
+        userId: customerId,
+        chargePeriod,
+      },
+    };
 
     const kelviqResponse = await fetch(`${baseUrl}/api/v1/checkout/`, {
       method: 'POST',
@@ -207,16 +240,7 @@ export const createKelviqCheckout = async (req, res) => {
         Authorization: `Bearer ${apiKey}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({
-        planIdentifier,
-        chargePeriod,
-        customerId,
-        uiMode: 'embedded',
-        metadata: {
-          userId: customerId,
-          chargePeriod,
-        },
-      }),
+      body: JSON.stringify(checkoutPayload),
     });
 
     const data = await kelviqResponse.json().catch(() => ({}));
@@ -335,6 +359,33 @@ export const kelviqWebhook = async (req, res) => {
 
       await user.save();
       console.log(`[Kelviq Webhook] Updated user ${user._id} to ${tier} (${eventType})`);
+    } else if (
+      CANCEL_OR_FAIL_WEBHOOK_EVENTS.has(eventType) ||
+      (eventType === 'subscription.updated' &&
+        ['canceled', 'cancelled', 'expired', 'past_due', 'unpaid'].includes(
+          String(obj?.status || '').toLowerCase()
+        ))
+    ) {
+      const user = await resolveUserFromWebhook(obj, eventData);
+      if (user) {
+        const isFailure = eventType === 'payment.failed' || eventType === 'invoice.payment_failed';
+        if (!isFailure) {
+          user.subscriptionTier = 'Free';
+          user.subscriptionExpiresAt = null;
+          await user.save();
+        }
+        await Notification.create({
+          user: user._id,
+          title: isFailure ? 'Subscription Payment Failed' : 'Subscription Cancelled / Expired',
+          message: isFailure
+            ? 'Your recent subscription payment could not be processed. Please update your billing details.'
+            : 'Your paid subscription ended or was cancelled and reverted to the Free plan.',
+          type: 'system',
+          link: '/subscription',
+          isRead: false,
+        }).catch(() => {});
+        console.log(`[Kelviq Webhook] Handled ${eventType} for user ${user._id}`);
+      }
     }
 
     return res.status(200).json({ received: true });
