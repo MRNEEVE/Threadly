@@ -5,6 +5,7 @@ import '../../../core/config/app_config.dart';
 import '../../../core/constants/apparel_constants.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/loading_skeleton.dart';
+import '../../../core/widgets/product_gallery_carousel.dart';
 import '../../../core/widgets/product_image_widget.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../models/product_model.dart';
@@ -62,6 +63,60 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
     if (result == 'saved' && mounted) {
       ref.read(inventoryProvider.notifier).loadProducts();
     }
+  }
+
+  void _showGalleryPreview(ProductModel product) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => Dialog(
+        insetPadding: const EdgeInsets.all(16),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      product.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w800, fontSize: 15),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    icon: const Icon(Icons.close_rounded, size: 20),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              ProductGalleryCarousel(
+                images: product.galleryImages,
+                category: product.category,
+                height: 260,
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    _openEditProduct(product);
+                  },
+                  icon: const Icon(Icons.edit_outlined, size: 18),
+                  label: const Text('Edit Product & Photos'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _confirmDelete(ProductModel product) async {
@@ -321,6 +376,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                     (_, i) => _ProductGridCard(
                       product: filtered[i],
                       onEdit: () => _openEditProduct(filtered[i]),
+                      onPreviewGallery: () => _showGalleryPreview(filtered[i]),
                       onDelete: () => _confirmDelete(filtered[i]),
                     ),
                     childCount: filtered.length,
@@ -337,17 +393,29 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                     final p = filtered[i];
                     return Card(
                       child: ListTile(
-                        leading: ClipRRect(
-                          borderRadius: BorderRadius.circular(10),
-                          child: SizedBox(
-                            width: 48,
-                            height: 48,
-                            child: ProductImageWidget(
-                              image: p.image,
-                              category: p.category,
-                              showCategoryLabel: false,
+                        leading: Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(10),
+                              child: SizedBox(
+                                width: 48,
+                                height: 48,
+                                child: ProductImageWidget(
+                                  image: p.coverImage,
+                                  category: p.category,
+                                  showCategoryLabel: false,
+                                ),
+                              ),
                             ),
-                          ),
+                            if (p.galleryImages.length > 1)
+                              Positioned(
+                                right: -4,
+                                bottom: -4,
+                                child: PhotoCountBadge(
+                                    count: p.galleryImages.length),
+                              ),
+                          ],
                         ),
                         title: Text(p.name,
                             maxLines: 1,
@@ -396,11 +464,13 @@ class _ProductGridCard extends StatelessWidget {
   const _ProductGridCard({
     required this.product,
     required this.onEdit,
+    required this.onPreviewGallery,
     required this.onDelete,
   });
 
   final ProductModel product;
   final VoidCallback onEdit;
+  final VoidCallback onPreviewGallery;
   final VoidCallback onDelete;
 
   @override
@@ -408,6 +478,7 @@ class _ProductGridCard extends StatelessWidget {
     final stockColor = product.stock <= 0
         ? AppColors.danger
         : (product.stock <= 10 ? AppColors.warning : AppColors.success);
+    final photoCount = product.galleryImages.length;
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -420,9 +491,18 @@ class _ProductGridCard extends StatelessWidget {
                 fit: StackFit.expand,
                 children: [
                   ProductImageWidget(
-                    image: product.image,
+                    image: product.coverImage,
                     category: product.category,
                   ),
+                  if (photoCount > 1)
+                    Positioned(
+                      bottom: 8,
+                      left: 8,
+                      child: InkWell(
+                        onTap: onPreviewGallery,
+                        child: PhotoCountBadge(count: photoCount),
+                      ),
+                    ),
                   Positioned(
                     top: 8,
                     left: 8,

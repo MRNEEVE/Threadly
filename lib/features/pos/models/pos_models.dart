@@ -34,7 +34,13 @@ class POSProduct {
         .map((e) => e.toString())
         .where((e) => e.isNotEmpty)
         .toList();
-    final rawImg = (json['image'] ?? '').toString();
+    final rawImages = (json['images'] as List<dynamic>? ?? [])
+        .map((e) => e.toString().trim())
+        .where((e) => e.isNotEmpty && !e.contains('1595777457583'))
+        .toList();
+    final rawImg = (json['image'] ?? '').toString().trim();
+    final safeImg = rawImg.contains('1595777457583') ? '' : rawImg;
+    final coverImg = rawImages.isNotEmpty ? rawImages.first : safeImg;
 
     return POSProduct(
       id: (json['_id'] ?? json['id'] ?? '').toString(),
@@ -44,7 +50,7 @@ class POSProduct {
       category: (json['category'] ?? 'Apparel').toString(),
       price: (json['price'] as num?)?.toDouble() ?? 0.0,
       stock: (json['stock'] as num?)?.toInt() ?? 0,
-      image: rawImg.contains('1595777457583') ? '' : rawImg,
+      image: coverImg,
       sizes: sizesRaw.isEmpty ? const ['S', 'M', 'L', 'XL'] : sizesRaw,
       colors: colorsRaw.isEmpty ? const ['Default'] : colorsRaw,
     );

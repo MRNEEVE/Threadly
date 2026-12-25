@@ -28,8 +28,10 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
   late final TextEditingController _priceCtrl;
   late final TextEditingController _costPriceCtrl;
   late final TextEditingController _stockCtrl;
-  late final TextEditingController _imageCtrl;
+  late final TextEditingController _urlCtrl;
 
+  static const int _maxPhotos = 20;
+  List<String> _images = [];
   String _selectedCollection = 'UNISEX';
   String _selectedCategory = 'T-Shirts';
   List<String> _selectedSizes = ['S', 'M', 'L', 'XL'];
@@ -52,7 +54,8 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
             : '');
     _stockCtrl = TextEditingController(
         text: p != null ? p.stock.toString() : '0');
-    _imageCtrl = TextEditingController(text: p?.image ?? '');
+    _urlCtrl = TextEditingController();
+    _images = List<String>.from(p?.galleryImages ?? const []);
 
     if (p != null) {
       _selectedCollection = p.collection;
@@ -70,7 +73,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
     _priceCtrl.dispose();
     _costPriceCtrl.dispose();
     _stockCtrl.dispose();
-    _imageCtrl.dispose();
+    _urlCtrl.dispose();
     super.dispose();
   }
 
@@ -82,23 +85,42 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
     return base;
   }
 
-  Future<void> _pickImage(ImageSource source) async {
+  Future<String> _encodeXFile(XFile file) async {
+    final bytes = await file.readAsBytes();
+    final mime =
+        file.name.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg';
+    return 'data:$mime;base64,${base64Encode(bytes)}';
+  }
+
+  void _showLimitSnackBar([String? customMsg]) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+            customMsg ?? 'Maximum $_maxPhotos photos allowed per product.'),
+        backgroundColor: AppColors.warning,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  Future<void> _pickFromCamera() async {
+    if (_images.length >= _maxPhotos) {
+      _showLimitSnackBar();
+      return;
+    }
     try {
       final picker = ImagePicker();
       final picked = await picker.pickImage(
-        source: source,
-        maxWidth: 800,
-        maxHeight: 800,
-        imageQuality: 75,
+        source: ImageSource.camera,
+        maxWidth: 1024,
+        maxHeight: 1024,
+        imageQuality: 78,
       );
       if (picked == null) return;
-      final bytes = await picked.readAsBytes();
-      final mime = picked.name.toLowerCase().endsWith('.png')
-          ? 'image/png'
-          : 'image/jpeg';
-      final dataUri = 'data:$mime;base64,${base64Encode(bytes)}';
+      final dataUri = await _encodeXFile(picked);
       if (mounted) {
-        setState(() => _imageCtrl.text = dataUri);
+        setState(() => _images.add(dataUri));
       }
     } catch (e) {
       if (mounted) {
@@ -110,6 +132,71 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
         );
       }
     }
+  }
+
+  Future<void> _pickMultiFromGallery() async {
+    final remaining = _maxPhotos - _images.length;
+    if (remaining <= 0) {
+      _showLimitSnackBar();
+      return;
+    }
+    try {
+      final picker = ImagePicker();
+      final pickedList = await picker.pickMultiImage(
+        maxWidth: 1024,
+        maxHeight: 1024,
+        imageQuality: 78,
+      );
+      if (pickedList.isEmpty) return;
+
+      final accepted = pickedList.take(remaining).toList();
+      final encoded = <String>[];
+      for (final file in accepted) {
+        encoded.add(await _encodeXFile(file));
+      }
+      if (!mounted) return;
+      setState(() => _images.addAll(encoded));
+      if (pickedList.length > remaining) {
+        _showLimitSnackBar(
+          'Maximum $_maxPhotos photos allowed per product. ${pickedList.length - remaining} extra photo(s) skipped.',
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Could not pick images: $e'),
+            backgroundColor: AppColors.danger,
+          ),
+        );
+      }
+    }
+  }
+
+  void _addImageUrl() {
+    final url = _urlCtrl.text.trim();
+    if (url.isEmpty) return;
+    if (_images.length >= _maxPhotos) {
+      _showLimitSnackBar();
+      return;
+    }
+    setState(() {
+      _images.add(url);
+      _urlCtrl.clear();
+    });
+  }
+
+  void _setAsCover(int index) {
+    if (index <= 0 || index >= _images.length) return;
+    setState(() {
+      final chosen = _images.removeAt(index);
+      _images.insert(0, chosen);
+    });
+  }
+
+  void _removePhoto(int index) {
+    if (index < 0 || index >= _images.length) return;
+    setState(() => _images.removeAt(index));
   }
 
   Future<void> _scanSku() async {
@@ -146,7 +233,8 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
             price: double.tryParse(_priceCtrl.text) ?? 0,
             costPrice: double.tryParse(_costPriceCtrl.text) ?? 0,
             stock: int.tryParse(_stockCtrl.text) ?? 0,
-            image: _imageCtrl.text.trim(),
+            image: _images.isNotEmpty ? _images.first : '',
+            images: _images,
             variants: variants,
           );
     } else {
@@ -157,9 +245,8 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
             price: double.tryParse(_priceCtrl.text) ?? 0,
             costPrice: double.tryParse(_costPriceCtrl.text) ?? 0,
             stock: int.tryParse(_stockCtrl.text) ?? 0,
-            image: _imageCtrl.text.trim().isNotEmpty
-                ? _imageCtrl.text.trim()
-                : null,
+            image: _images.isNotEmpty ? _images.first : null,
+            images: _images,
             variants: variants,
           );
     }
@@ -417,14 +504,27 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
               ),
               const SizedBox(height: 20),
 
-              // Product Photo (Camera, Gallery, or URL)
-              _SectionLabel('Product Image'),
-              const SizedBox(height: 8),
+              // OLX-Style Product Photos Gallery (up to 20)
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  _SectionLabel(
+                      'Product Photos (${_images.length} / $_maxPhotos photos)'),
+                  if (_images.isNotEmpty)
+                    TextButton(
+                      onPressed: () => setState(() => _images.clear()),
+                      child: const Text('Clear All',
+                          style: TextStyle(fontSize: 12)),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 6),
               Row(
                 children: [
                   Expanded(
                     child: OutlinedButton.icon(
-                      onPressed: () => _pickImage(ImageSource.camera),
+                      onPressed:
+                          _images.length >= _maxPhotos ? null : _pickFromCamera,
                       icon: const Icon(Icons.camera_alt_outlined, size: 18),
                       label: const Text('Camera'),
                     ),
@@ -432,44 +532,138 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: OutlinedButton.icon(
-                      onPressed: () => _pickImage(ImageSource.gallery),
+                      onPressed: _images.length >= _maxPhotos
+                          ? null
+                          : _pickMultiFromGallery,
                       icon: const Icon(Icons.photo_library_outlined, size: 18),
-                      label: const Text('Gallery'),
+                      label: Text(_images.length >= _maxPhotos
+                          ? 'Max 20 Reached'
+                          : 'Pick Photos'),
                     ),
                   ),
-                  if (_imageCtrl.text.isNotEmpty) ...[
-                    const SizedBox(width: 8),
-                    IconButton(
-                      tooltip: 'Clear Image',
-                      onPressed: () => setState(() => _imageCtrl.clear()),
-                      icon: const Icon(Icons.delete_outline,
-                          color: AppColors.danger),
-                    ),
-                  ],
                 ],
               ),
-              const SizedBox(height: 10),
-              TextFormField(
-                controller: _imageCtrl,
-                keyboardType: TextInputType.url,
-                onChanged: (_) => setState(() {}),
-                decoration: const InputDecoration(
-                  labelText: 'Image URL or Uploaded Data URI (optional)',
-                  prefixIcon: Icon(Icons.image_outlined),
-                  hintText: 'https://... or use Camera / Gallery above',
-                ),
-              ),
-              if (_imageCtrl.text.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
-                  child: SizedBox(
-                    height: 140,
-                    width: double.infinity,
-                    child: ProductImageWidget(
-                      image: _imageCtrl.text,
-                      category: _selectedCategory,
+              if (_images.length >= _maxPhotos)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    'Maximum $_maxPhotos photos reached. Remove one to add another.',
+                    style: const TextStyle(
+                      color: AppColors.warning,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
                     ),
+                  ),
+                ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextFormField(
+                      controller: _urlCtrl,
+                      enabled: _images.length < _maxPhotos,
+                      keyboardType: TextInputType.url,
+                      decoration: const InputDecoration(
+                        labelText: 'Or add Image URL (optional)',
+                        prefixIcon: Icon(Icons.link_rounded),
+                        hintText: 'https://...',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  ElevatedButton(
+                    onPressed: _images.length >= _maxPhotos
+                        ? null
+                        : _addImageUrl,
+                    style: ElevatedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 14),
+                    ),
+                    child: const Text('Add'),
+                  ),
+                ],
+              ),
+              if (_images.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                const Text(
+                  'Tap any photo to set it as Cover. First photo shows on cards.',
+                  style: TextStyle(
+                      fontSize: 11, color: AppColors.textSecondaryLight),
+                ),
+                const SizedBox(height: 8),
+                SizedBox(
+                  height: 122,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: _images.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 10),
+                    itemBuilder: (_, idx) {
+                      final isCover = idx == 0;
+                      return GestureDetector(
+                        onTap: isCover ? null : () => _setAsCover(idx),
+                        child: Container(
+                          width: 112,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: isCover
+                                  ? AppColors.emeraldAccent
+                                  : AppColors.borderLight,
+                              width: isCover ? 2.2 : 1,
+                            ),
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              ProductImageWidget(
+                                image: _images[idx],
+                                category: _selectedCategory,
+                              ),
+                              Positioned(
+                                top: 6,
+                                left: 6,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 6, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: isCover
+                                        ? AppColors.emeraldAccent
+                                        : Colors.black.withValues(alpha: 0.65),
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: Text(
+                                    isCover ? 'Cover' : 'Set Cover',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 9,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              Positioned(
+                                top: 4,
+                                right: 4,
+                                child: InkWell(
+                                  onTap: () => _removePhoto(idx),
+                                  child: Container(
+                                    padding: const EdgeInsets.all(4),
+                                    decoration: BoxDecoration(
+                                      color:
+                                          Colors.white.withValues(alpha: 0.92),
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: const Icon(Icons.close_rounded,
+                                        size: 14, color: AppColors.danger),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
                   ),
                 ),
               ],

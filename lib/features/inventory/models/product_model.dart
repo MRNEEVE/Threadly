@@ -29,6 +29,7 @@ class ProductModel {
     this.costPrice = 0,
     required this.stock,
     this.image = '',
+    this.images = const [],
     this.variants = const [],
     this.updatedAt,
   });
@@ -41,8 +42,23 @@ class ProductModel {
   final double costPrice;
   final int stock;
   final String image;
+  final List<String> images;
   final List<ProductVariant> variants;
   final DateTime? updatedAt;
+
+  List<String> get galleryImages {
+    final cleaned = images
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty && !e.contains('1595777457583'))
+        .toList();
+    if (cleaned.isNotEmpty) return cleaned.take(20).toList();
+    if (image.trim().isNotEmpty && !image.contains('1595777457583')) {
+      return [image.trim()];
+    }
+    return const [];
+  }
+
+  String get coverImage => galleryImages.isNotEmpty ? galleryImages.first : '';
 
   String get stockStatus {
     if (stock <= 0) return 'Out of Stock';
@@ -92,8 +108,18 @@ class ProductModel {
         .map(ProductVariant.fromJson)
         .toList();
 
-    final rawImage = (json['image'] ?? '').toString();
+    final rawImages = (json['images'] as List<dynamic>? ?? [])
+        .map((e) => e.toString().trim())
+        .where((e) => e.isNotEmpty && !e.contains('1595777457583'))
+        .take(20)
+        .toList();
+    final rawImage = (json['image'] ?? '').toString().trim();
     final safeImage = rawImage.contains('1595777457583') ? '' : rawImage;
+    final resolvedImages = rawImages.isNotEmpty
+        ? rawImages
+        : (safeImage.isNotEmpty ? [safeImage] : const <String>[]);
+    final resolvedCover =
+        resolvedImages.isNotEmpty ? resolvedImages.first : safeImage;
 
     return ProductModel(
       id: (json['_id'] ?? json['id'] ?? '').toString(),
@@ -103,7 +129,8 @@ class ProductModel {
       price: (json['price'] as num?)?.toDouble() ?? 0.0,
       costPrice: (json['costPrice'] as num?)?.toDouble() ?? 0.0,
       stock: (json['stock'] as num?)?.toInt() ?? 0,
-      image: safeImage,
+      image: resolvedCover,
+      images: resolvedImages,
       variants: rawVariants,
       updatedAt: DateTime.tryParse((json['updatedAt'] ?? '').toString()),
     );
@@ -117,7 +144,8 @@ class ProductModel {
         'price': price,
         'costPrice': costPrice,
         'stock': stock,
-        'image': image,
+        'image': coverImage,
+        'images': galleryImages,
         'variants': variants.map((e) => e.toJson()).toList(),
         if (updatedAt != null) 'updatedAt': updatedAt!.toIso8601String(),
       };

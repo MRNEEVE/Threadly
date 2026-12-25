@@ -191,10 +191,18 @@ class InventoryNotifier extends StateNotifier<InventoryState> {
     required double costPrice,
     required int stock,
     String? image,
+    List<String>? images,
     required List<ProductVariant> variants,
   }) async {
     if (isAtFreeTierLimit) {
       return 'Free tier limit reached (50 products). Upgrade to Premium (\$5/mo) for unlimited products.';
+    }
+    final gallery = (images ?? (image != null && image.isNotEmpty ? [image] : const <String>[]))
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    if (gallery.length > 20) {
+      return 'Maximum 20 photos allowed per product.';
     }
     state = state.copyWith(clearLastWarning: true);
     try {
@@ -207,7 +215,8 @@ class InventoryNotifier extends StateNotifier<InventoryState> {
           'price': price,
           'costPrice': costPrice,
           'stock': stock,
-          if (image != null && image.isNotEmpty) 'image': image,
+          'image': gallery.isNotEmpty ? gallery.first : '',
+          'images': gallery,
           'variants': variants.map((v) => v.toJson()).toList(),
         },
       );
@@ -234,8 +243,16 @@ class InventoryNotifier extends StateNotifier<InventoryState> {
     required double costPrice,
     required int stock,
     String? image,
+    List<String>? images,
     required List<ProductVariant> variants,
   }) async {
+    final gallery = (images ?? (image != null && image.isNotEmpty ? [image] : const <String>[]))
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    if (gallery.length > 20) {
+      return 'Maximum 20 photos allowed per product.';
+    }
     try {
       await ApiClient.put(
         '/api/products/$id',
@@ -246,7 +263,8 @@ class InventoryNotifier extends StateNotifier<InventoryState> {
           'price': price,
           'costPrice': costPrice,
           'stock': stock,
-          'image': image ?? '',
+          'image': gallery.isNotEmpty ? gallery.first : '',
+          'images': gallery,
           'variants': variants.map((v) => v.toJson()).toList(),
         },
       );
@@ -276,6 +294,7 @@ class InventoryNotifier extends StateNotifier<InventoryState> {
           costPrice: p.costPrice,
           stock: newStock,
           image: p.image,
+          images: p.images,
           variants: p.variants,
           updatedAt: DateTime.now(),
         );

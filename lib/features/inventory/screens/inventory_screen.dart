@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/constants/apparel_constants.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/product_gallery_carousel.dart';
 import '../../../core/widgets/product_image_widget.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../models/product_model.dart';
@@ -534,9 +535,16 @@ class _ProductCard extends StatelessWidget {
                     fit: StackFit.expand,
                     children: [
                       ProductImageWidget(
-                        image: product.image,
+                        image: product.coverImage,
                         category: product.category,
                       ),
+                      if (product.galleryImages.length > 1)
+                        Positioned(
+                          bottom: 8,
+                          left: 8,
+                          child: PhotoCountBadge(
+                              count: product.galleryImages.length),
+                        ),
                       if (isOut)
                         Container(
                           color: Colors.black38,
@@ -697,6 +705,14 @@ class _ProductDetailSheetState extends State<_ProductDetailSheet> {
                 ),
               ),
               const SizedBox(height: 16),
+              if (product.galleryImages.isNotEmpty) ...[
+                ProductGalleryCarousel(
+                  images: product.galleryImages,
+                  category: product.category,
+                  height: 210,
+                ),
+                const SizedBox(height: 16),
+              ],
               Row(
                 children: [
                   Expanded(
