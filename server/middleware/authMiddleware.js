@@ -35,6 +35,14 @@ export const protect = async (req, res, next) => {
         return res.status(401).json({ message: 'User not found. Please login again.' });
       }
 
+      if (req.user.isSuspended && !isAdminUser(req.user)) {
+        return res.status(403).json({
+          message: 'Your account has been temporarily suspended due to suspicious activity. Contact support.',
+          code: 'ACCOUNT_SUSPENDED',
+          reason: req.user.suspendedReason || '',
+        });
+      }
+
       // Throttled activity heartbeat for accurate active-user analytics
       const lastLoginMs = req.user.lastLogin ? new Date(req.user.lastLogin).getTime() : 0;
       if (!lastLoginMs || Date.now() - lastLoginMs > 15 * 60 * 1000) {

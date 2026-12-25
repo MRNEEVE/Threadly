@@ -1,4 +1,5 @@
 import Expense from '../models/Expense.js';
+import { checkTransactionAnomaly } from '../services/anomalyService.js';
 
 // @desc    Get all expenses for the logged-in user
 // @route   GET /api/expenses
@@ -70,7 +71,24 @@ export const createExpense = async (req, res) => {
     });
 
     const created = await expense.save();
-    res.status(201).json(created);
+    const { warning, warnings } = await checkTransactionAnomaly({
+      userId: req.user._id,
+      kind: 'expense',
+      amount: created.amount,
+      referenceId: created._id,
+      extraDetails: {
+        name: created.name,
+        category: created.category,
+      },
+    });
+
+    const payload = created.toObject();
+    if (warning) {
+      payload.warning = warning;
+      payload.warnings = warnings;
+    }
+
+    res.status(201).json(payload);
   } catch (error) {
     res.status(400).json({ message: error.message });
   }

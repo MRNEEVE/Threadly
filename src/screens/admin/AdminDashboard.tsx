@@ -15,6 +15,11 @@ import {
   RefreshCw,
   Search,
   ShieldCheck,
+  ShieldAlert,
+  AlertTriangle,
+  Ban,
+  CheckCircle2,
+  XCircle,
   Store,
   TrendingDown,
   TrendingUp,
@@ -38,7 +43,7 @@ import Logo from '../../components/ui/Logo';
 import { useAuth } from '../../context/AuthContext';
 import { authFetch } from '../../utils/api';
 
-type AdminTab = 'dashboard' | 'users' | 'transactions' | 'reports';
+type AdminTab = 'dashboard' | 'users' | 'alerts' | 'transactions' | 'reports';
 
 interface AdminKpis {
   totalUsers: number;
@@ -60,6 +65,7 @@ interface AdminKpis {
   revenueGrowthPercent: number;
   estimatedMrrUsd: number;
   totalTransactions: number;
+  openAlertsCount?: number;
 }
 
 interface RecapPoint {
@@ -98,7 +104,38 @@ interface AdminUserRow {
   productCount: number;
   salesCount: number;
   role: string;
+  isAdmin?: boolean;
+  isSuspended?: boolean;
+  suspendedReason?: string;
+  suspendedAt?: string | null;
+  warningCount?: number;
+  alertCount?: number;
+  openAlertCount?: number;
   lastActiveAt: string;
+  createdAt: string;
+}
+
+interface SecurityAlertRow {
+  _id: string;
+  user: {
+    _id: string;
+    name: string;
+    email: string;
+    role?: string;
+    isSuspended?: boolean;
+    suspendedReason?: string;
+    warningCount?: number;
+  } | null;
+  business: {
+    _id: string;
+    businessName?: string;
+    city?: string;
+  } | null;
+  type: 'UNREALISTIC_PRICE' | 'DUPLICATE_PRODUCT' | 'BULK_SPAM' | 'FAILED_LOGIN_SPIKE' | 'UNUSUAL_TRANSACTION';
+  severity: 'low' | 'medium' | 'high';
+  title: string;
+  details: Record<string, unknown> | string;
+  status: 'open' | 'reviewed' | 'dismissed';
   createdAt: string;
 }
 
@@ -217,6 +254,15 @@ export default function AdminDashboard() {
 
   const [overview, setOverview] = useState<OverviewResponse | null>(null);
   const [allUsers, setAllUsers] = useState<AdminUserRow[]>([]);
+  const [alerts, setAlerts] = useState<SecurityAlertRow[]>([]);
+  const [openAlertCount, setOpenAlertCount] = useState(0);
+  const [alertSeverityFilter, setAlertSeverityFilter] = useState<'all' | 'high' | 'medium' | 'low'>('all');
+  const [alertStatusFilter, setAlertStatusFilter] = useState<'all' | 'open' | 'reviewed' | 'dismissed'>('all');
+  const [alertBusyId, setAlertBusyId] = useState<string | null>(null);
+  const [suspendTarget, setSuspendTarget] = useState<{ id: string; email: string; name: string; currentlySuspended: boolean } | null>(null);
+  const [suspendReasonInput, setSuspendReasonInput] = useState('');
+  const [suspendSaving, setSuspendSaving] = useState(false);
+  const [actionToast, setActionToast] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -226,6 +272,22 @@ export default function AdminDashboard() {
   const [userSearch, setUserSearch] = useState('');
   const [userTierFilter, setUserTierFilter] = useState<'ALL' | 'Free' | 'Premium' | 'Annual'>('ALL');
 
+  const fetchAlerts = useCallback(async () => {
+    try {
+      const params = new URLSearchParams({ limit: '50' });
+      if (alertSeverityFilter !== 'all') params.append('severity', alertSeverityFilter);
+      if (alertStatusFilter !== 'all') params.append('status', alertStatusFilter);
+      const res = await authFetch(`/api/admin/alerts?${params.toString()}`);
+      if (res.ok) {
+        const json = await res.json();
+        setAlerts(json.alerts || []);
+        setOpenAlertCount(Number(json.openAlertCount ?? 0));
+      }
+    } catch {
+      // non-fatal; handled by overview banner if API unreachable
+    }
+  }, [alertSeverityFilter, alertStatusFilter]);
+
   const fetchAdminData = useCallback(
     async (isManualRefresh = false) => {
       if (isManualRefresh) {
@@ -234,9 +296,12 @@ export default function AdminDashboard() {
       setError(null);
 
       try {
-        const [overviewRes, usersRes] = await Promise.all([
+        const [overviewRes, usersRes, alertsRes] = await Promise.all([
           authFetch('/api/admin/overview'),
           authFetch('/api/admin/users'),
+          authFetch(
+            `/api/admin/alerts?limit=50${alertSeverityFilter !== 'all' ? `&severity=${alertSeverityFilter}` : ''}${alertStatusFilter !== 'all' ? `&status=${alertStatusFilter}` : ''}`
+          ),
         ]);
 
         if (overviewRes.status === 403 || usersRes.status === 403) {
@@ -256,12 +321,19 @@ export default function AdminDashboard() {
 
         const overviewJson: OverviewResponse = await overviewRes.json();
         setOverview(overviewJson);
+        setOpenAlertCount(Number(overviewJson.kpis?.openAlertsCount ?? 0));
 
         if (usersRes.ok) {
           const usersJson = await usersRes.json();
           setAllUsers(usersJson.users || overviewJson.users || []);
         } else {
           setAllUsers(overviewJson.users || []);
+        }
+
+        if (alertsRes.ok) {
+          const alertsJson = await alertsRes.json();
+          setAlerts(alertsJson.alerts || []);
+          setOpenAlertCount(Number(alertsJson.openAlertCount ?? overviewJson.kpis?.openAlertsCount ?? 0));
         }
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Unable to fetch admin dashboard data.';
@@ -271,8 +343,60 @@ export default function AdminDashboard() {
         setRefreshing(false);
       }
     },
-    [navigate]
+    [navigate, alertSeverityFilter, alertStatusFilter]
   );
+
+  const handleUpdateAlertStatus = async (alertId: string, status: 'reviewed' | 'dismissed') => {
+    setAlertBusyId(alertId);
+    try {
+      const res = await authFetch(`/api/admin/alerts/${alertId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setAlerts((prev) =>
+          prev.map((a) => (a._id === alertId ? { ...a, status } : a))
+        );
+        if (typeof json.openAlertCount === 'number') {
+          setOpenAlertCount(json.openAlertCount);
+        }
+        setActionToast(`Alert marked as ${status}.`);
+        await fetchAlerts();
+      } else {
+        setError(json.message || 'Failed to update alert');
+      }
+    } finally {
+      setAlertBusyId(null);
+    }
+  };
+
+  const handleConfirmSuspendToggle = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!suspendTarget) return;
+    setSuspendSaving(true);
+    try {
+      const nextSuspended = !suspendTarget.currentlySuspended;
+      const res = await authFetch(`/api/admin/users/${suspendTarget.id}/suspend`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          isSuspended: nextSuspended,
+          reason: suspendReasonInput.trim(),
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(json.message || 'Failed to update suspension status');
+      } else {
+        setActionToast(json.message || 'User status updated.');
+        setSuspendTarget(null);
+        setSuspendReasonInput('');
+        await fetchAdminData(true);
+      }
+    } finally {
+      setSuspendSaving(false);
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -317,8 +441,9 @@ export default function AdminDashboard() {
     });
   }, [allUsers, overview?.users, userSearch, userTierFilter]);
 
-  const navItems: Array<{ id: AdminTab; label: string; icon: typeof LayoutDashboard }> = [
+  const navItems: Array<{ id: AdminTab; label: string; icon: typeof LayoutDashboard; badge?: number }> = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { id: 'alerts', label: 'Security Alerts', icon: ShieldAlert, badge: openAlertCount },
     { id: 'users', label: 'Users', icon: Users },
     { id: 'transactions', label: 'Transactions', icon: Receipt },
     { id: 'reports', label: 'Revenue & Reports', icon: BarChart3 },
@@ -373,7 +498,17 @@ export default function AdminDashboard() {
               )}
             >
               <Icon className="w-4 h-4 shrink-0" />
-              <span>{item.label}</span>
+              <span className="flex-1">{item.label}</span>
+              {typeof item.badge === 'number' && item.badge > 0 && (
+                <span
+                  className={clsx(
+                    'px-1.5 py-0.5 rounded-full text-[10px] font-bold',
+                    active ? 'bg-rose-600 text-white' : 'bg-rose-500 text-white'
+                  )}
+                >
+                  {item.badge}
+                </span>
+              )}
             </button>
           );
         })}
@@ -436,6 +571,16 @@ export default function AdminDashboard() {
           </div>
 
           <div className="flex items-center gap-2.5">
+            {openAlertCount > 0 && activeTab !== 'alerts' && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('alerts')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-300 text-xs font-bold hover:bg-amber-100 transition-colors cursor-pointer"
+              >
+                <ShieldAlert className="w-3.5 h-3.5 text-amber-600" />
+                {openAlertCount} Open Alert{openAlertCount === 1 ? '' : 's'}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => fetchAdminData(true)}
@@ -456,6 +601,14 @@ export default function AdminDashboard() {
         </header>
 
         <main className="flex-1 p-4 sm:p-8 max-w-7xl w-full mx-auto space-y-6">
+          {actionToast && (
+            <div className="rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 px-4 py-3 text-xs font-semibold text-emerald-800 dark:text-emerald-200 flex items-center justify-between">
+              <span>{actionToast}</span>
+              <button type="button" onClick={() => setActionToast(null)} className="text-emerald-600 hover:text-emerald-900 cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
           {loading ? (
             <div className="py-24 flex flex-col items-center justify-center text-gray-500 dark:text-slate-400">
               <Loader2 className="w-8 h-8 animate-spin text-[#1A3A2A] dark:text-emerald-400 mb-3" />
@@ -837,6 +990,184 @@ export default function AdminDashboard() {
                 </section>
               )}
 
+              {/* Suspicious Activity & Alerts Section (Dashboard + Alerts Tab) */}
+              {(activeTab === 'dashboard' || activeTab === 'alerts') && (
+                <section className="bg-white dark:bg-slate-900 rounded-2xl border border-gray-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
+                  <div className="p-5 sm:p-6 border-b border-gray-100 dark:border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                    <div className="flex items-center gap-3">
+                      <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400">
+                        <ShieldAlert className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <h3 className="text-base font-bold text-gray-900 dark:text-white">Suspicious Activity &amp; Alerts</h3>
+                          <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800">
+                            {openAlertCount} Open
+                          </span>
+                        </div>
+                        <p className="text-xs text-gray-500 dark:text-slate-400">
+                          Automated anomaly detection across pricing, bulk spam, failed logins, and high-value transactions
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <select
+                        aria-label="Filter alerts by severity"
+                        value={alertSeverityFilter}
+                        onChange={(e) => setAlertSeverityFilter(e.target.value as 'all' | 'high' | 'medium' | 'low')}
+                        className="px-3 py-2 rounded-xl border border-gray-200 dark:border-slate-700 bg-[#F6F8F7] dark:bg-slate-800 text-xs font-semibold"
+                      >
+                        <option value="all">All Severities</option>
+                        <option value="high">High Severity</option>
+                        <option value="medium">Medium Severity</option>
+                        <option value="low">Low Severity</option>
+                      </select>
+
+                      <select
+                        aria-label="Filter alerts by status"
+                        value={alertStatusFilter}
+                        onChange={(e) => setAlertStatusFilter(e.target.value as 'all' | 'open' | 'reviewed' | 'dismissed')}
+                        className="px-3 py-2 rounded-xl border border-gray-200 dark:border-slate-700 bg-[#F6F8F7] dark:bg-slate-800 text-xs font-semibold"
+                      >
+                        <option value="all">All Statuses</option>
+                        <option value="open">Open</option>
+                        <option value="reviewed">Reviewed</option>
+                        <option value="dismissed">Dismissed</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="divide-y divide-gray-100 dark:divide-slate-800">
+                    {alerts.length === 0 ? (
+                      <div className="py-10 text-center text-xs text-gray-500 dark:text-slate-400">
+                        No suspicious activity alerts match your current filters.
+                      </div>
+                    ) : (
+                      (activeTab === 'dashboard' ? alerts.slice(0, 6) : alerts).map((alert) => {
+                        const userObj = alert.user;
+                        const isTargetSuspended = Boolean(userObj?.isSuspended);
+                        const isTargetAdmin = userObj?.role === 'admin';
+                        const detailsText =
+                          typeof alert.details === 'string'
+                            ? alert.details
+                            : Object.entries(alert.details || {})
+                                .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : String(v)}`)
+                                .join(' • ');
+
+                        return (
+                          <div
+                            key={alert._id}
+                            className="p-4 sm:px-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-gray-50/70 dark:hover:bg-slate-800/40 transition-colors"
+                          >
+                            <div className="space-y-1.5 min-w-0">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span
+                                  className={clsx(
+                                    'px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border',
+                                    alert.severity === 'high' && 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800',
+                                    alert.severity === 'medium' && 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800',
+                                    alert.severity === 'low' && 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'
+                                  )}
+                                >
+                                  {alert.severity}
+                                </span>
+                                <span className="px-2 py-0.5 rounded-md bg-gray-100 dark:bg-slate-800 text-[10px] font-mono font-semibold text-gray-700 dark:text-slate-300">
+                                  {alert.type}
+                                </span>
+                                <span
+                                  className={clsx(
+                                    'px-2 py-0.5 rounded-full text-[10px] font-semibold capitalize border',
+                                    alert.status === 'open' && 'bg-amber-50 text-amber-800 border-amber-200',
+                                    alert.status === 'reviewed' && 'bg-emerald-50 text-emerald-700 border-emerald-200',
+                                    alert.status === 'dismissed' && 'bg-gray-100 text-gray-600 border-gray-200'
+                                  )}
+                                >
+                                  {alert.status}
+                                </span>
+                                <span className="text-[11px] text-gray-400">
+                                  {new Date(alert.createdAt).toLocaleString()}
+                                </span>
+                              </div>
+
+                              <p className="text-sm font-bold text-gray-900 dark:text-white flex items-center gap-1.5">
+                                <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />
+                                {alert.title}
+                              </p>
+                              <p className="text-xs text-gray-600 dark:text-slate-300">
+                                Store: <span className="font-semibold">{alert.business?.businessName || 'Not Configured'}</span>
+                                {' • '}
+                                User: <span className="font-semibold">{userObj?.email || 'Unknown user'}</span>
+                                {isTargetSuspended && (
+                                  <span className="ml-2 px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[10px] font-bold">
+                                    SUSPENDED
+                                  </span>
+                                )}
+                              </p>
+                              {detailsText && (
+                                <p className="text-[11px] text-gray-500 dark:text-slate-400 break-words">
+                                  {detailsText}
+                                </p>
+                              )}
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2 shrink-0">
+                              {alert.status !== 'reviewed' && (
+                                <button
+                                  type="button"
+                                  disabled={alertBusyId === alert._id}
+                                  onClick={() => handleUpdateAlertStatus(alert._id, 'reviewed')}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                                >
+                                  <CheckCircle2 className="w-3.5 h-3.5" />
+                                  Mark Reviewed
+                                </button>
+                              )}
+                              {alert.status !== 'dismissed' && (
+                                <button
+                                  type="button"
+                                  disabled={alertBusyId === alert._id}
+                                  onClick={() => handleUpdateAlertStatus(alert._id, 'dismissed')}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800 hover:bg-gray-100 text-gray-700 dark:text-slate-200 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                                >
+                                  <XCircle className="w-3.5 h-3.5" />
+                                  Dismiss
+                                </button>
+                              )}
+                              {userObj?._id && !isTargetAdmin && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSuspendTarget({
+                                      id: userObj._id,
+                                      email: userObj.email,
+                                      name: userObj.name,
+                                      currentlySuspended: isTargetSuspended,
+                                    });
+                                    setSuspendReasonInput(
+                                      isTargetSuspended ? '' : `${alert.title} (${alert.type})`
+                                    );
+                                  }}
+                                  className={clsx(
+                                    'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                                    isTargetSuspended
+                                      ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                                      : 'bg-rose-600 hover:bg-rose-700 text-white'
+                                  )}
+                                >
+                                  <Ban className="w-3.5 h-3.5" />
+                                  {isTargetSuspended ? 'Unsuspend User' : 'Suspend User'}
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </section>
+              )}
+
               {/* Registered Users Table (Dashboard + Users Tab) */}
               {(activeTab === 'dashboard' || activeTab === 'users') && (
                 <section className="bg-white dark:bg-slate-900 rounded-2xl border border-gray-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
@@ -882,15 +1213,17 @@ export default function AdminDashboard() {
                           <th className="py-3 px-5">Store &amp; Owner</th>
                           <th className="py-3 px-4">Email</th>
                           <th className="py-3 px-4">Plan Tier</th>
+                          <th className="py-3 px-4">Status</th>
                           <th className="py-3 px-4 text-right">Products</th>
                           <th className="py-3 px-4">Last Active</th>
-                          <th className="py-3 px-5">Join Date</th>
+                          <th className="py-3 px-4">Join Date</th>
+                          <th className="py-3 px-5 text-right">Actions</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-gray-100 dark:divide-slate-800 text-xs">
                         {filteredUsers.length === 0 ? (
                           <tr>
-                            <td colSpan={6} className="py-10 text-center text-gray-500 dark:text-slate-400">
+                            <td colSpan={8} className="py-10 text-center text-gray-500 dark:text-slate-400">
                               No registered users match your search.
                             </td>
                           </tr>
@@ -917,14 +1250,64 @@ export default function AdminDashboard() {
                               <td className="py-3.5 px-4">
                                 <TierBadge tier={u.subscriptionTier} />
                               </td>
+                              <td className="py-3.5 px-4">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span
+                                    className={clsx(
+                                      'inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border',
+                                      u.isSuspended
+                                        ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800'
+                                        : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800'
+                                    )}
+                                  >
+                                    {u.isSuspended ? 'Suspended' : 'Active'}
+                                  </span>
+                                  {((u.alertCount ?? 0) > 0 || (u.warningCount ?? 0) > 0) && (
+                                    <span
+                                      title="Total security alerts logged for this account"
+                                      className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200"
+                                    >
+                                      <AlertTriangle className="w-2.5 h-2.5" />
+                                      {u.alertCount ?? u.warningCount}
+                                    </span>
+                                  )}
+                                </div>
+                              </td>
                               <td className="py-3.5 px-4 text-right font-semibold text-gray-900 dark:text-white">
                                 {u.productCount.toLocaleString()}
                               </td>
                               <td className="py-3.5 px-4 text-gray-500 dark:text-slate-400 whitespace-nowrap">
                                 {formatDate(u.lastActiveAt)}
                               </td>
-                              <td className="py-3.5 px-5 text-gray-600 dark:text-slate-300 whitespace-nowrap">
+                              <td className="py-3.5 px-4 text-gray-600 dark:text-slate-300 whitespace-nowrap">
                                 {formatDate(u.createdAt)}
+                              </td>
+                              <td className="py-3.5 px-5 text-right whitespace-nowrap">
+                                {u.role === 'admin' || u.isAdmin ? (
+                                  <span className="text-[11px] text-gray-400 font-medium">Protected</span>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setSuspendTarget({
+                                        id: u._id,
+                                        email: u.email,
+                                        name: u.name,
+                                        currentlySuspended: Boolean(u.isSuspended),
+                                      });
+                                      setSuspendReasonInput('');
+                                    }}
+                                    className={clsx(
+                                      'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer',
+                                      u.isSuspended
+                                        ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200'
+                                        : 'bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200'
+                                    )}
+                                  >
+                                    <Ban className="w-3 h-3" />
+                                    {u.isSuspended ? 'Unsuspend' : 'Suspend'}
+                                  </button>
+                                )}
                               </td>
                             </tr>
                           ))
@@ -935,6 +1318,79 @@ export default function AdminDashboard() {
                 </section>
               )}
             </>
+          )}
+
+          {/* Suspend / Unsuspend Confirmation Modal */}
+          {suspendTarget && (
+            <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+              <div className="bg-white dark:bg-slate-900 rounded-2xl border border-gray-200 dark:border-slate-800 max-w-md w-full p-6 shadow-xl space-y-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h3 className="text-base font-bold text-gray-900 dark:text-white">
+                      {suspendTarget.currentlySuspended ? 'Unsuspend Account' : 'Suspend Account'}
+                    </h3>
+                    <p className="text-xs text-gray-500 dark:text-slate-400 mt-0.5">
+                      {suspendTarget.name} ({suspendTarget.email})
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSuspendTarget(null)}
+                    className="p-1 rounded-lg text-gray-400 hover:text-gray-600 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <form onSubmit={handleConfirmSuspendToggle} className="space-y-4">
+                  {!suspendTarget.currentlySuspended ? (
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-700 dark:text-slate-200 mb-1.5">
+                        Suspension Reason
+                      </label>
+                      <textarea
+                        rows={3}
+                        value={suspendReasonInput}
+                        onChange={(e) => setSuspendReasonInput(e.target.value)}
+                        placeholder="e.g. Suspicious pricing spike or repeated unauthorized login attempts..."
+                        className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-rose-500/20"
+                      />
+                    </div>
+                  ) : (
+                    <p className="text-xs text-gray-600 dark:text-slate-300">
+                      Reinstating this account will immediately restore store login and API access for{' '}
+                      <span className="font-semibold">{suspendTarget.email}</span>.
+                    </p>
+                  )}
+
+                  <div className="flex items-center justify-end gap-2 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setSuspendTarget(null)}
+                      className="px-3.5 py-2 rounded-xl border border-gray-200 dark:border-slate-700 text-xs font-semibold text-gray-700 dark:text-slate-200 hover:bg-gray-50 cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={suspendSaving}
+                      className={clsx(
+                        'px-4 py-2 rounded-xl text-xs font-bold text-white transition-colors cursor-pointer disabled:opacity-50',
+                        suspendTarget.currentlySuspended
+                          ? 'bg-emerald-600 hover:bg-emerald-700'
+                          : 'bg-rose-600 hover:bg-rose-700'
+                      )}
+                    >
+                      {suspendSaving
+                        ? 'Saving...'
+                        : suspendTarget.currentlySuspended
+                        ? 'Confirm Unsuspend'
+                        : 'Confirm Suspend'}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
           )}
         </main>
       </div>

@@ -4,6 +4,9 @@ import Product from '../models/Product.js';
 import Sale from '../models/Sale.js';
 import Customer from '../models/Customer.js';
 import Expense from '../models/Expense.js';
+import SecurityAlert from '../models/SecurityAlert.js';
+import Notification from '../models/Notification.js';
+import { isAdminUser } from '../middleware/authMiddleware.js';
 
 const PAID_TIERS = new Set(['Premium', 'Annual', 'Pro', 'Enterprise']);
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -71,7 +74,7 @@ async function collectActiveUserIds(startDate, endDate = null) {
 }
 
 async function buildEnrichedUsersData() {
-  const [users, businesses, productCounts, saleCounts] = await Promise.all([
+  const [users, businesses, productCounts, saleCounts, alertStats, openAlertCount] = await Promise.all([
     User.find().select('-password -twoFactorCode -resetPasswordCode').sort({ createdAt: -1 }).lean(),
     Business.find().lean(),
     Product.aggregate([
@@ -86,6 +89,18 @@ async function buildEnrichedUsersData() {
         },
       },
     ]),
+    SecurityAlert.aggregate([
+      {
+        $group: {
+          _id: '$user',
+          totalAlerts: { $sum: 1 },
+          openAlerts: {
+            $sum: { $cond: [{ $eq: ['$status', 'open'] }, 1, 0] },
+          },
+        },
+      },
+    ]),
+    SecurityAlert.countDocuments({ status: 'open' }),
   ]);
 
   const businessMap = new Map();
@@ -110,7 +125,55 @@ async function buildEnrichedUsersData() {
     }
   }
 
-  return { users, businessMap, productCountMap, saleStatsMap };
+  const alertStatsMap = new Map();
+  for (const row of alertStats) {
+    if (row._id) {
+      alertStatsMap.set(String(row._id), {
+        totalAlerts: row.totalAlerts || 0,
+        openAlerts: row.openAlerts || 0,
+      });
+    }
+  }
+
+  return { users, businessMap, productCountMap, saleStatsMap, alertStatsMap, openAlertCount };
+}
+
+function formatEnrichedUser(u, businessMap, productCountMap, saleStatsMap, alertStatsMap) {
+  const idStr = String(u._id);
+  const biz = businessMap.get(idStr);
+  const saleInfo = saleStatsMap.get(idStr);
+  const userAlerts = alertStatsMap.get(idStr) || { totalAlerts: 0, openAlerts: 0 };
+  const lastActivityCandidates = [
+    u.lastLogin ? new Date(u.lastLogin).getTime() : 0,
+    saleInfo?.lastSaleAt ? new Date(saleInfo.lastSaleAt).getTime() : 0,
+    u.updatedAt ? new Date(u.updatedAt).getTime() : 0,
+  ].filter(Boolean);
+  const lastActiveAt = lastActivityCandidates.length
+    ? new Date(Math.max(...lastActivityCandidates)).toISOString()
+    : new Date(u.createdAt).toISOString();
+
+  return {
+    _id: idStr,
+    name: u.name,
+    email: u.email,
+    storeName: biz?.businessName || 'Not Configured',
+    businessType: biz?.businessType || '—',
+    city: biz?.city || '—',
+    subscriptionTier: u.subscriptionTier || 'Free',
+    subscriptionExpiresAt: u.subscriptionExpiresAt || null,
+    productCount: productCountMap.get(idStr) || 0,
+    salesCount: saleInfo?.count || 0,
+    role: isAdminUser(u) ? 'admin' : (u.role || 'user'),
+    isAdmin: isAdminUser(u),
+    isSuspended: Boolean(u.isSuspended && !isAdminUser(u)),
+    suspendedReason: u.suspendedReason || '',
+    suspendedAt: u.suspendedAt || null,
+    warningCount: u.warningCount || 0,
+    alertCount: userAlerts.totalAlerts,
+    openAlertCount: userAlerts.openAlerts,
+    lastActiveAt,
+    createdAt: u.createdAt,
+  };
 }
 
 // @desc    Get SaaS platform overview metrics, transactions & weekly recap
@@ -124,7 +187,7 @@ export const getAdminOverview = async (req, res) => {
     const d30 = new Date(now.getTime() - 30 * DAY_MS);
 
     const [
-      { users, businessMap, productCountMap, saleStatsMap },
+      { users, businessMap, productCountMap, saleStatsMap, alertStatsMap, openAlertCount },
       activeIds7d,
       activeIdsPrev7d,
       activeIds30d,
@@ -305,35 +368,9 @@ export const getAdminOverview = async (req, res) => {
       });
     }
 
-    const enrichedUsers = users.slice(0, 100).map((u) => {
-      const idStr = String(u._id);
-      const biz = businessMap.get(idStr);
-      const saleInfo = saleStatsMap.get(idStr);
-      const lastActivityCandidates = [
-        u.lastLogin ? new Date(u.lastLogin).getTime() : 0,
-        saleInfo?.lastSaleAt ? new Date(saleInfo.lastSaleAt).getTime() : 0,
-        u.updatedAt ? new Date(u.updatedAt).getTime() : 0,
-      ].filter(Boolean);
-      const lastActiveAt = lastActivityCandidates.length
-        ? new Date(Math.max(...lastActivityCandidates)).toISOString()
-        : new Date(u.createdAt).toISOString();
-
-      return {
-        _id: idStr,
-        name: u.name,
-        email: u.email,
-        storeName: biz?.businessName || 'Not Configured',
-        businessType: biz?.businessType || '—',
-        city: biz?.city || '—',
-        subscriptionTier: u.subscriptionTier || 'Free',
-        subscriptionExpiresAt: u.subscriptionExpiresAt || null,
-        productCount: productCountMap.get(idStr) || 0,
-        salesCount: saleInfo?.count || 0,
-        role: u.role || 'user',
-        lastActiveAt,
-        createdAt: u.createdAt,
-      };
-    });
+    const enrichedUsers = users.slice(0, 100).map((u) =>
+      formatEnrichedUser(u, businessMap, productCountMap, saleStatsMap, alertStatsMap)
+    );
 
     return res.json({
       kpis: {
@@ -356,6 +393,7 @@ export const getAdminOverview = async (req, res) => {
         revenueGrowthPercent,
         estimatedMrrUsd,
         totalTransactions: allTransactions.length,
+        openAlertsCount: openAlertCount,
       },
       weeklyRecap,
       eightWeekRecap,
@@ -382,37 +420,11 @@ export const getAdminUsers = async (req, res) => {
     const search = String(req.query.search || '').trim().toLowerCase();
     const tierFilter = String(req.query.tier || '').trim();
 
-    const { users, businessMap, productCountMap, saleStatsMap } = await buildEnrichedUsersData();
+    const { users, businessMap, productCountMap, saleStatsMap, alertStatsMap, openAlertCount } = await buildEnrichedUsersData();
 
-    let rows = users.map((u) => {
-      const idStr = String(u._id);
-      const biz = businessMap.get(idStr);
-      const saleInfo = saleStatsMap.get(idStr);
-      const lastActivityCandidates = [
-        u.lastLogin ? new Date(u.lastLogin).getTime() : 0,
-        saleInfo?.lastSaleAt ? new Date(saleInfo.lastSaleAt).getTime() : 0,
-        u.updatedAt ? new Date(u.updatedAt).getTime() : 0,
-      ].filter(Boolean);
-      const lastActiveAt = lastActivityCandidates.length
-        ? new Date(Math.max(...lastActivityCandidates)).toISOString()
-        : new Date(u.createdAt).toISOString();
-
-      return {
-        _id: idStr,
-        name: u.name,
-        email: u.email,
-        storeName: biz?.businessName || 'Not Configured',
-        businessType: biz?.businessType || '—',
-        city: biz?.city || '—',
-        subscriptionTier: u.subscriptionTier || 'Free',
-        subscriptionExpiresAt: u.subscriptionExpiresAt || null,
-        productCount: productCountMap.get(idStr) || 0,
-        salesCount: saleInfo?.count || 0,
-        role: u.role || 'user',
-        lastActiveAt,
-        createdAt: u.createdAt,
-      };
-    });
+    let rows = users.map((u) =>
+      formatEnrichedUser(u, businessMap, productCountMap, saleStatsMap, alertStatsMap)
+    );
 
     if (search) {
       rows = rows.filter(
@@ -430,10 +442,149 @@ export const getAdminUsers = async (req, res) => {
 
     return res.json({
       total: rows.length,
+      openAlertCount,
       users: rows,
     });
   } catch (error) {
     console.error('[Admin Users Error]:', error);
     return res.status(500).json({ message: error.message || 'Failed to load admin users' });
+  }
+};
+
+// @desc    Get paginated security alerts with user & store context
+// @route   GET /api/admin/alerts
+// @access  Private / Super Admin
+export const getAdminAlerts = async (req, res) => {
+  try {
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 25));
+    const severity = String(req.query.severity || '').trim().toLowerCase();
+    const status = String(req.query.status || '').trim().toLowerCase();
+    const type = String(req.query.type || '').trim().toUpperCase();
+    const userId = String(req.query.userId || '').trim();
+
+    const filter = {};
+    if (severity && severity !== 'all') filter.severity = severity;
+    if (status && status !== 'all') filter.status = status;
+    if (type && type !== 'ALL') filter.type = type;
+    if (userId) filter.user = userId;
+
+    const [alerts, totalCount, openAlertCount] = await Promise.all([
+      SecurityAlert.find(filter)
+        .sort({ createdAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .populate('user', 'name email role isSuspended suspendedReason warningCount')
+        .populate('business', 'businessName city')
+        .lean(),
+      SecurityAlert.countDocuments(filter),
+      SecurityAlert.countDocuments({ status: 'open' }),
+    ]);
+
+    return res.json({
+      alerts,
+      openAlertCount,
+      totalCount,
+      page,
+      limit,
+      totalPages: Math.max(1, Math.ceil(totalCount / limit)),
+    });
+  } catch (error) {
+    console.error('[Admin Alerts Error]:', error);
+    return res.status(500).json({ message: error.message || 'Failed to load security alerts' });
+  }
+};
+
+// @desc    Update alert status (reviewed / dismissed / open)
+// @route   PATCH /api/admin/alerts/:id
+// @access  Private / Super Admin
+export const updateAdminAlertStatus = async (req, res) => {
+  try {
+    const { status } = req.body;
+    const normalized = String(status || '').trim().toLowerCase();
+    if (!['open', 'reviewed', 'dismissed'].includes(normalized)) {
+      return res.status(400).json({ message: 'Status must be reviewed, dismissed, or open.' });
+    }
+
+    const updated = await SecurityAlert.findByIdAndUpdate(
+      req.params.id,
+      { $set: { status: normalized } },
+      { new: true }
+    )
+      .populate('user', 'name email role isSuspended suspendedReason warningCount')
+      .populate('business', 'businessName city')
+      .lean();
+
+    if (!updated) {
+      return res.status(404).json({ message: 'Security alert not found' });
+    }
+
+    const openAlertCount = await SecurityAlert.countDocuments({ status: 'open' });
+    return res.json({ alert: updated, openAlertCount });
+  } catch (error) {
+    console.error('[Admin Alert Update Error]:', error);
+    return res.status(500).json({ message: error.message || 'Failed to update security alert' });
+  }
+};
+
+// @desc    Suspend or unsuspend a user account
+// @route   PATCH /api/admin/users/:id/suspend
+// @access  Private / Super Admin
+export const toggleUserSuspension = async (req, res) => {
+  try {
+    const target = await User.findById(req.params.id);
+    if (!target) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    if (isAdminUser(target) || String(target._id) === String(req.user._id)) {
+      return res.status(400).json({ message: 'Super Admin accounts cannot be suspended.' });
+    }
+
+    const nextSuspended =
+      typeof req.body?.isSuspended === 'boolean' ? req.body.isSuspended : !target.isSuspended;
+    const reasonText = String(req.body?.reason || '').trim();
+
+    if (nextSuspended) {
+      target.isSuspended = true;
+      target.suspendedReason =
+        reasonText || 'Account temporarily suspended following suspicious activity review.';
+      target.suspendedAt = new Date();
+    } else {
+      target.isSuspended = false;
+      target.suspendedReason = '';
+      target.suspendedAt = null;
+    }
+
+    await target.save();
+
+    await Notification.create({
+      user: target._id,
+      title: nextSuspended ? 'Account Warning & Suspension Notice' : 'Account Reinstated',
+      message: nextSuspended
+        ? target.suspendedReason
+        : 'Your Threadly account access has been restored. Thank you for resolving the review.',
+      type: 'system',
+      link: '/profile',
+      isRead: false,
+    }).catch(() => {});
+
+    return res.json({
+      message: nextSuspended
+        ? `Account for ${target.email} has been suspended.`
+        : `Account for ${target.email} has been reinstated.`,
+      user: {
+        _id: String(target._id),
+        name: target.name,
+        email: target.email,
+        isSuspended: target.isSuspended,
+        suspendedReason: target.suspendedReason,
+        suspendedAt: target.suspendedAt,
+        warningCount: target.warningCount || 0,
+      },
+    });
+  } catch (error) {
+    console.error('[Admin Suspend Error]:', error);
+    return res.status(500).json({ message: error.message || 'Failed to update suspension status' });
   }
 };

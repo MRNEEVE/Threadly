@@ -3,6 +3,7 @@ import Sale from '../models/Sale.js';
 import Product from '../models/Product.js';
 import Customer from '../models/Customer.js';
 import Notification from '../models/Notification.js';
+import { checkTransactionAnomaly } from '../services/anomalyService.js';
 
 // @desc    Get all sales
 // @route   GET /api/sales
@@ -189,7 +190,24 @@ export const createSale = async (req, res) => {
       isRead: false,
     });
 
-    res.status(201).json(createdSale);
+    const { warning, warnings } = await checkTransactionAnomaly({
+      userId: req.user._id,
+      kind: 'sale',
+      amount: createdSale.totalAmount,
+      referenceId: createdSale._id,
+      extraDetails: {
+        customerName: finalCustomerName,
+        orderType: 'Manual',
+      },
+    });
+
+    const payload = createdSale.toObject();
+    if (warning) {
+      payload.warning = warning;
+      payload.warnings = warnings;
+    }
+
+    res.status(201).json(payload);
   } catch (error) {
     res.status(400).json({ message: error.message });
   }

@@ -1,4 +1,5 @@
 import Product from '../models/Product.js';
+import { checkProductAnomalies } from '../services/anomalyService.js';
 
 // @desc    Get all products
 // @route   GET /api/products
@@ -58,7 +59,24 @@ export const createProduct = async (req, res) => {
     });
     
     const createdProduct = await product.save();
-    res.status(201).json(createdProduct);
+    const { warning, warnings } = await checkProductAnomalies({
+      userId: req.user._id,
+      name,
+      category,
+      productId: finalProductId,
+      price,
+      costPrice,
+      stock,
+      createdProductId: createdProduct._id,
+    });
+
+    const payload = createdProduct.toObject();
+    if (warning) {
+      payload.warning = warning;
+      payload.warnings = warnings;
+    }
+
+    res.status(201).json(payload);
   } catch (error) {
     if (error.code === 11000) {
       return res.status(400).json({ message: 'Product ID already exists. Please choose a unique ID.' });

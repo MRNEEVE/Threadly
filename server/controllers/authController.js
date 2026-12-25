@@ -4,11 +4,14 @@ import Product from '../models/Product.js';
 import Sale from '../models/Sale.js';
 import Customer from '../models/Customer.js';
 import Expense from '../models/Expense.js';
+import Notification from '../models/Notification.js';
+import SecurityAlert from '../models/SecurityAlert.js';
 import jwt from 'jsonwebtoken';
 import { send2FACode, sendPasswordResetCode, isEmailConfigured } from '../services/emailService.js';
 import { getJwtSecret } from '../utils/jwt.js';
 import { validateOptionalPakistaniPhone } from '../utils/phoneValidation.js';
 import { isAdminUser } from '../middleware/authMiddleware.js';
+import { recordFailedLoginAttempt, clearFailedLoginAttempts } from '../services/anomalyService.js';
 
 const generateToken = (id) => {
   return jwt.sign({ id }, getJwtSecret(), {
@@ -77,6 +80,16 @@ export const authUser = async (req, res) => {
     const user = await User.findOne({ email });
 
     if (user && (await user.matchPassword(password))) {
+      if (user.isSuspended && !isAdminUser(user)) {
+        return res.status(403).json({
+          message: 'Your account has been temporarily suspended due to suspicious activity. Contact support.',
+          code: 'ACCOUNT_SUSPENDED',
+          reason: user.suspendedReason || '',
+        });
+      }
+
+      clearFailedLoginAttempts(email);
+
       // Check if 2FA is enabled
       if (user.twoFactorEnabled) {
         const code = Math.floor(100000 + Math.random() * 900000).toString();
@@ -131,6 +144,7 @@ export const authUser = async (req, res) => {
         token: generateToken(user._id),
       });
     } else {
+      await recordFailedLoginAttempt(email, user);
       res.status(401).json({ message: 'Invalid email or password. Please verify your credentials.' });
     }
   } catch (error) {
@@ -163,6 +177,14 @@ export const verify2FA = async (req, res) => {
 
     if (!user) {
       return res.status(404).json({ message: 'User not found' });
+    }
+
+    if (user.isSuspended && !isAdminUser(user)) {
+      return res.status(403).json({
+        message: 'Your account has been temporarily suspended due to suspicious activity. Contact support.',
+        code: 'ACCOUNT_SUSPENDED',
+        reason: user.suspendedReason || '',
+      });
     }
 
     const trimmedCode = code.toString().trim();
@@ -224,6 +246,14 @@ export const resend2FACode = async (req, res) => {
 
     if (!user) {
       return res.status(404).json({ message: 'User not found' });
+    }
+
+    if (user.isSuspended && !isAdminUser(user)) {
+      return res.status(403).json({
+        message: 'Your account has been temporarily suspended due to suspicious activity. Contact support.',
+        code: 'ACCOUNT_SUSPENDED',
+        reason: user.suspendedReason || '',
+      });
     }
 
     const code = Math.floor(100000 + Math.random() * 900000).toString();
@@ -314,6 +344,14 @@ export const resetPassword = async (req, res) => {
       return res.status(404).json({ message: 'User not found' });
     }
 
+    if (user.isSuspended && !isAdminUser(user)) {
+      return res.status(403).json({
+        message: 'Your account has been temporarily suspended due to suspicious activity. Contact support.',
+        code: 'ACCOUNT_SUSPENDED',
+        reason: user.suspendedReason || '',
+      });
+    }
+
     const trimmedCode = code.toString().trim();
     const isCodeValid = Boolean(
       user.resetPasswordCode &&
@@ -372,6 +410,14 @@ export const updateUserProfile = async (req, res) => {
 
     if (!user) {
       return res.status(404).json({ message: 'User not found' });
+    }
+
+    if (user.isSuspended && !isAdminUser(user)) {
+      return res.status(403).json({
+        message: 'Your account has been temporarily suspended due to suspicious activity. Contact support.',
+        code: 'ACCOUNT_SUSPENDED',
+        reason: user.suspendedReason || '',
+      });
     }
 
     if (req.body.name) user.name = req.body.name;
@@ -460,6 +506,14 @@ export const deleteUserProfile = async (req, res) => {
       return res.status(404).json({ message: 'User not found' });
     }
 
+    if (user.isSuspended && !isAdminUser(user)) {
+      return res.status(403).json({
+        message: 'Your account has been temporarily suspended due to suspicious activity. Contact support.',
+        code: 'ACCOUNT_SUSPENDED',
+        reason: user.suspendedReason || '',
+      });
+    }
+
     await Promise.all([
       User.findByIdAndDelete(req.user._id),
       Business.deleteMany({ user: req.user._id }),
@@ -467,6 +521,8 @@ export const deleteUserProfile = async (req, res) => {
       Sale.deleteMany({ user: req.user._id }),
       Customer.deleteMany({ user: req.user._id }),
       Expense.deleteMany({ user: req.user._id }),
+      Notification.deleteMany({ user: req.user._id }),
+      SecurityAlert.deleteMany({ user: req.user._id }),
     ]);
 
     res.json({ message: 'Account and all data successfully deleted' });

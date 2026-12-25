@@ -30,13 +30,20 @@ interface AuthContextType {
   login: (email: string, password: string) => Promise<{ 
     success: boolean; 
     requires2FA?: boolean; 
+    suspended?: boolean;
+    reason?: string;
     tempToken?: string; 
     devCode?: string; 
     emailSent?: boolean;
     isEmailConfigured?: boolean;
     message?: string 
   }>;
-  verify2FA: (code: string, tempToken?: string, email?: string) => Promise<{ success: boolean; message?: string }>;
+  verify2FA: (code: string, tempToken?: string, email?: string) => Promise<{
+    success: boolean;
+    suspended?: boolean;
+    reason?: string;
+    message?: string;
+  }>;
   resend2FA: (tempToken?: string, email?: string) => Promise<{ success: boolean; devCode?: string; emailSent?: boolean; isEmailConfigured?: boolean; message?: string }>;
   register: (name: string, email: string, password: string) => Promise<{ success: boolean; message?: string }>;
   logout: () => void;
@@ -88,8 +95,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       localStorage.removeItem('threadly_user');
     };
 
+    const handleSuspended = (event: Event) => {
+      const detail = (event as CustomEvent<{ message?: string; reason?: string }>).detail;
+      try {
+        sessionStorage.setItem(
+          'threadly_suspended_notice',
+          JSON.stringify({
+            message: detail?.message || 'Your account has been temporarily suspended due to suspicious activity. Contact support.',
+            reason: detail?.reason || '',
+          })
+        );
+      } catch {
+        // ignore storage errors
+      }
+      setUser(null);
+      localStorage.removeItem('threadly_user');
+    };
+
     window.addEventListener('auth:unauthorized', handleUnauthorized);
-    return () => window.removeEventListener('auth:unauthorized', handleUnauthorized);
+    window.addEventListener('auth:suspended', handleSuspended);
+    return () => {
+      window.removeEventListener('auth:unauthorized', handleUnauthorized);
+      window.removeEventListener('auth:suspended', handleSuspended);
+    };
   }, []);
 
   const login = async (email: string, password: string) => {
@@ -118,6 +146,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         localStorage.setItem('threadly_user', JSON.stringify(data));
         return { success: true };
       } else {
+        if (res.status === 403 && data?.code === 'ACCOUNT_SUSPENDED') {
+          return {
+            success: false,
+            suspended: true,
+            reason: data.reason || '',
+            message: data.message || 'Your account has been temporarily suspended due to suspicious activity. Contact support.',
+          };
+        }
         return { success: false, message: data.message || 'Login failed' };
       }
     } catch {
@@ -140,6 +176,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         localStorage.setItem('threadly_user', JSON.stringify(data));
         return { success: true };
       } else {
+        if (res.status === 403 && data?.code === 'ACCOUNT_SUSPENDED') {
+          return {
+            success: false,
+            suspended: true,
+            reason: data.reason || '',
+            message: data.message || 'Your account has been temporarily suspended due to suspicious activity. Contact support.',
+          };
+        }
         return { success: false, message: data.message || 'Verification failed' };
       }
     } catch {

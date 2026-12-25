@@ -1,6 +1,6 @@
 import { Link, useNavigate } from 'react-router-dom';
-import { Mail, Lock, ShieldCheck, ArrowLeft, RefreshCw, KeyRound } from 'lucide-react';
-import { useState } from 'react';
+import { Mail, Lock, ShieldCheck, ArrowLeft, RefreshCw, KeyRound, AlertOctagon } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import Logo from '../../components/ui/Logo';
 import { Button } from '../../components/ui/Button';
 import { useAuth } from '../../context/AuthContext';
@@ -23,11 +23,27 @@ export default function Login() {
   const [resendMessage, setResendMessage] = useState('');
 
   const [error, setError] = useState('');
+  const [suspendedReason, setSuspendedReason] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem('threadly_suspended_notice');
+      if (raw) {
+        sessionStorage.removeItem('threadly_suspended_notice');
+        const parsed = JSON.parse(raw);
+        setError(parsed.message || 'Your account has been temporarily suspended due to suspicious activity. Contact support.');
+        setSuspendedReason(parsed.reason || '');
+      }
+    } catch {
+      // ignore parse errors
+    }
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    setSuspendedReason('');
     setResendMessage('');
 
     if (!email || !password) {
@@ -48,6 +64,9 @@ export default function Login() {
       setEmailSent(Boolean(result.emailSent));
       setError('');
     } else {
+      if (result.suspended) {
+        setSuspendedReason(result.reason || '');
+      }
       setError(result.message || 'Login failed');
     }
   };
@@ -55,6 +74,7 @@ export default function Login() {
   const handleVerify2FA = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    setSuspendedReason('');
     setResendMessage('');
 
     if (!twoFactorCode.trim()) {
@@ -69,6 +89,9 @@ export default function Login() {
     if (result.success) {
       navigate('/dashboard');
     } else {
+      if (result.suspended) {
+        setSuspendedReason(result.reason || '');
+      }
       setError(result.message || 'Verification failed. Please check the code.');
     }
   };
@@ -120,8 +143,16 @@ export default function Login() {
               </div>
 
               {error && (
-                <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-xl text-sm text-red-600">
-                  {error}
+                <div className="mb-4 p-3.5 bg-red-50 border border-red-200 rounded-xl text-sm text-red-700 space-y-1">
+                  <div className="flex items-start gap-2 font-semibold">
+                    {suspendedReason && <AlertOctagon className="w-4 h-4 shrink-0 mt-0.5 text-red-600" />}
+                    <span>{error}</span>
+                  </div>
+                  {suspendedReason && (
+                    <p className="text-xs text-red-600/90 pl-6">
+                      Reason: <span className="font-medium">{suspendedReason}</span>
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -224,8 +255,16 @@ export default function Login() {
               )}
 
               {error && (
-                <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-xl text-sm text-red-600">
-                  {error}
+                <div className="mb-4 p-3.5 bg-red-50 border border-red-200 rounded-xl text-sm text-red-700 space-y-1">
+                  <div className="flex items-start gap-2 font-semibold">
+                    {suspendedReason && <AlertOctagon className="w-4 h-4 shrink-0 mt-0.5 text-red-600" />}
+                    <span>{error}</span>
+                  </div>
+                  {suspendedReason && (
+                    <p className="text-xs text-red-600/90 pl-6">
+                      Reason: <span className="font-medium">{suspendedReason}</span>
+                    </p>
+                  )}
                 </div>
               )}
 

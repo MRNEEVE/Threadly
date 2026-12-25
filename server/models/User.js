@@ -86,6 +86,21 @@ const userSchema = new mongoose.Schema(
     lastLogin: {
       type: Date,
     },
+    isSuspended: {
+      type: Boolean,
+      default: false,
+    },
+    suspendedReason: {
+      type: String,
+      default: '',
+    },
+    suspendedAt: {
+      type: Date,
+    },
+    warningCount: {
+      type: Number,
+      default: 0,
+    },
   },
   {
     timestamps: true,

@@ -6,6 +6,7 @@ import Business from '../models/Business.js';
 import Notification from '../models/Notification.js';
 import HeldSale from '../models/HeldSale.js';
 import Return from '../models/Return.js';
+import { checkTransactionAnomaly } from '../services/anomalyService.js';
 import { generateStructuredResponse } from '../services/geminiService.js';
 import {
   ML_REQUEST_TIMEOUT_MS,
@@ -279,11 +280,25 @@ export const posCheckout = async (req, res) => {
       isRead: false,
     }).catch(() => {});
 
+    const { warning, warnings } = await checkTransactionAnomaly({
+      userId,
+      kind: 'sale',
+      amount: computedTotalAmount,
+      referenceId: savedSale._id,
+      extraDetails: {
+        receiptNumber,
+        customerName: finalCustomerName,
+        orderType: 'POS',
+        paymentMethod: normalizedMethod,
+      },
+    });
+
     res.status(201).json({
       success: true,
       message: 'POS Sale recorded successfully',
       sale: savedSale,
       receiptNumber,
+      ...(warning ? { warning, warnings } : {}),
       business: business || {
         businessName: req.user.businessName || 'Threadly Apparel & Retail',
         address: 'Retail Counter Store 1',

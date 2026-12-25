@@ -60,6 +60,43 @@ export async function authFetch(url: string, options: RequestInit = {}): Promise
     console.warn(`[authFetch] 401 Unauthorized encountered on ${url}`);
     // If unauthorized, broadcast custom event so UI can react if needed
     window.dispatchEvent(new CustomEvent('auth:unauthorized', { detail: { url } }));
+  } else if (response.status === 403) {
+    try {
+      const payload = await response.clone().json();
+      if (payload?.code === 'ACCOUNT_SUSPENDED') {
+        window.dispatchEvent(
+          new CustomEvent('auth:suspended', {
+            detail: {
+              url,
+              message: payload.message || 'Your account has been suspended.',
+              reason: payload.reason || '',
+            },
+          })
+        );
+      }
+    } catch {
+      // ignore non-JSON 403 responses
+    }
+  } else if (response.ok && (method === 'POST' || method === 'PUT' || method === 'PATCH')) {
+    const contentType = response.headers.get('content-type') || '';
+    if (contentType.includes('application/json')) {
+      try {
+        const payload = await response.clone().json();
+        if (payload?.warning && typeof payload.warning === 'string') {
+          window.dispatchEvent(
+            new CustomEvent('app:warning', {
+              detail: {
+                url,
+                warning: payload.warning,
+                warnings: Array.isArray(payload.warnings) ? payload.warnings : [payload.warning],
+              },
+            })
+          );
+        }
+      } catch {
+        // ignore parse errors
+      }
+    }
   }
 
   return response;
