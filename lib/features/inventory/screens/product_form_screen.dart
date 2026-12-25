@@ -73,8 +73,13 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
     super.dispose();
   }
 
-  List<String> get _categoryOptions =>
-      ApparelConstants.categoriesForCollection(_selectedCollection);
+  List<String> get _categoryOptions {
+    final base = ApparelConstants.categoriesForCollection(_selectedCollection);
+    if (_selectedCategory.isNotEmpty && !base.contains(_selectedCategory)) {
+      return [_selectedCategory, ...base];
+    }
+    return base;
+  }
 
   Future<void> _pickImage(ImageSource source) async {
     try {

@@ -133,13 +133,13 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         SnackBar(content: Text(error), backgroundColor: AppColors.danger),
       );
     } else {
-      Navigator.pushNamedAndRemoveUntil(context, '/home', (_) => false);
+      Navigator.popUntil(context, (route) => route.isFirst);
     }
   }
 
   void _skip() {
     ref.read(authProvider.notifier).skipBusinessSetup();
-    Navigator.pushNamedAndRemoveUntil(context, '/home', (_) => false);
+    Navigator.popUntil(context, (route) => route.isFirst);
   }
 
   @override

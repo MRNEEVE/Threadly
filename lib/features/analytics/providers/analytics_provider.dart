@@ -371,6 +371,8 @@ class PredictionsNotifier extends StateNotifier<PredictionsState> {
       return null;
     } on ApiException catch (e) {
       return e.message;
+    } catch (e) {
+      return e.toString();
     }
   }
 }

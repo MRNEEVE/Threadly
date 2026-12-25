@@ -67,6 +67,50 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     _bizTaxCtrl = TextEditingController(text: biz?.taxNumber ?? '');
     _outfitGender = biz?.outfitGender ?? 'UNISEX';
     _currency = biz?.currency ?? 'PKR';
+
+    ref.listenManual<AuthState>(authProvider, (prev, next) {
+      if (!mounted) return;
+      final nextUser = next.user;
+      if (nextUser != null && prev?.user != nextUser) {
+        if (_nameCtrl.text.isEmpty && nextUser.name.isNotEmpty) {
+          _nameCtrl.text = nextUser.name;
+        }
+        if (_emailCtrl.text.isEmpty && nextUser.email.isNotEmpty) {
+          _emailCtrl.text = nextUser.email;
+        }
+        if (_phoneCtrl.text.isEmpty && nextUser.phone.isNotEmpty) {
+          _phoneCtrl.text = nextUser.phone;
+        }
+        if (_avatar.isEmpty && nextUser.avatar.isNotEmpty) {
+          setState(() => _avatar = nextUser.avatar);
+        }
+      }
+      final nextBiz = next.business;
+      if (nextBiz != null && prev?.business != nextBiz) {
+        if (_bizNameCtrl.text.isEmpty && nextBiz.businessName.isNotEmpty) {
+          _bizNameCtrl.text = nextBiz.businessName;
+        }
+        if (_bizCityCtrl.text.isEmpty && nextBiz.city.isNotEmpty) {
+          _bizCityCtrl.text = nextBiz.city;
+        }
+        if (_bizAddressCtrl.text.isEmpty && nextBiz.address.isNotEmpty) {
+          _bizAddressCtrl.text = nextBiz.address;
+        }
+        if (_bizPhoneCtrl.text.isEmpty && nextBiz.phone.isNotEmpty) {
+          _bizPhoneCtrl.text = nextBiz.phone;
+        }
+        if (_bizTaxCtrl.text.isEmpty && nextBiz.taxNumber.isNotEmpty) {
+          _bizTaxCtrl.text = nextBiz.taxNumber;
+        }
+        setState(() {
+          if (nextBiz.businessType.isNotEmpty) {
+            _bizTypeCtrl.text = nextBiz.businessType;
+          }
+          _outfitGender = nextBiz.outfitGender;
+          _currency = nextBiz.currency;
+        });
+      }
+    });
   }
 
   @override
@@ -415,13 +459,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                               const SizedBox(width: 10),
                               Expanded(
                                 child: DropdownButtonFormField<String>(
-                                  initialValue: ['PKR', 'USD', 'EUR', 'GBP']
+                                  initialValue: ['PKR', 'USD', 'EUR', 'GBP', 'AED', 'SAR']
                                           .contains(_currency)
                                       ? _currency
                                       : 'PKR',
                                   decoration: const InputDecoration(
                                       labelText: 'Currency'),
-                                  items: ['PKR', 'USD', 'EUR', 'GBP']
+                                  items: ['PKR', 'USD', 'EUR', 'GBP', 'AED', 'SAR']
                                       .map((c) => DropdownMenuItem(
                                           value: c, child: Text(c)))
                                       .toList(),

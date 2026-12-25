@@ -19,6 +19,8 @@ import 'features/settings/screens/profile_edit_screen.dart';
 import 'features/settings/screens/store_settings_screen.dart';
 import 'features/settings/screens/subscription_screen.dart';
 
+final GlobalKey<NavigatorState> rootNavigatorKey = GlobalKey<NavigatorState>();
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await AppConfig.load();
@@ -73,6 +75,7 @@ class _ThreadlyAppState extends ConsumerState<ThreadlyApp>
     final isDark = authState.user?.themeMode == 'dark';
 
     return MaterialApp(
+      navigatorKey: rootNavigatorKey,
       title: 'Threadly',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme(),

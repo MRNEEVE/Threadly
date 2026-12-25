@@ -131,6 +131,8 @@ class ApparelConstants {
       'USD' => '\$',
       'EUR' => '€',
       'GBP' => '£',
+      'AED' => 'AED ',
+      'SAR' => 'SAR ',
       _ => 'Rs. ',
     };
     return '$prefix${formatter.format(amount.round())}';

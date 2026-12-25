@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:local_auth/local_auth.dart';
+import '../../../main.dart' show rootNavigatorKey;
 import '../../../core/network/api_client.dart';
 import '../../../core/storage/offline_cache_service.dart';
 import '../../../core/storage/secure_storage_service.dart';
@@ -177,6 +178,10 @@ class AuthNotifier extends StateNotifier<AuthState> {
     } on ApiException catch (e) {
       state = state.copyWith(isLoading: false, error: e.message);
       return LoginOutcome(success: false, message: e.message);
+    } catch (e) {
+      final msg = e.toString();
+      state = state.copyWith(isLoading: false, error: msg);
+      return LoginOutcome(success: false, message: msg);
     }
   }
 
@@ -196,6 +201,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
       );
     } on ApiException catch (e) {
       return LoginOutcome(success: false, message: e.message);
+    } catch (e) {
+      return LoginOutcome(success: false, message: e.toString());
     }
   }
 
@@ -226,6 +233,10 @@ class AuthNotifier extends StateNotifier<AuthState> {
     } on ApiException catch (e) {
       state = state.copyWith(isLoading: false, error: e.message);
       return LoginOutcome(success: false, message: e.message);
+    } catch (e) {
+      final msg = e.toString();
+      state = state.copyWith(isLoading: false, error: msg);
+      return LoginOutcome(success: false, message: msg);
     }
   }
 
@@ -238,6 +249,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
       return null;
     } on ApiException catch (e) {
       return e.message;
+    } catch (e) {
+      return e.toString();
     }
   }
 
@@ -258,6 +271,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
       return null;
     } on ApiException catch (e) {
       return e.message;
+    } catch (e) {
+      return e.toString();
     }
   }
 
@@ -318,6 +333,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
       return null;
     } on ApiException catch (e) {
       return e.message;
+    } catch (e) {
+      return e.toString();
     }
   }
 
@@ -365,6 +382,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
       return null;
     } on ApiException catch (e) {
       return e.message;
+    } catch (e) {
+      return e.toString();
     }
   }
 
@@ -434,6 +453,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       biometricEnabled: state.biometricEnabled,
       biometricSupported: state.biometricSupported,
     );
+    rootNavigatorKey.currentState?.popUntil((route) => route.isFirst);
   }
 }
 

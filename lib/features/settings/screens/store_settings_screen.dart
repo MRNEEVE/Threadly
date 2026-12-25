@@ -30,13 +30,15 @@ class _StoreSettingsScreenState extends ConsumerState<StoreSettingsScreen> {
   static const List<String> _businessTypes = [
     'Retail Clothing',
     'Boutique',
-    'Online Store',
+    'Wholesale & Distribution',
     'Wholesale',
+    'Online Store',
     'Multi-Brand Store',
     'Tailor Shop',
+    'Custom Tailoring',
   ];
 
-  static const List<String> _currencies = ['PKR', 'USD', 'EUR', 'GBP'];
+  static const List<String> _currencies = ['PKR', 'USD', 'EUR', 'GBP', 'AED', 'SAR'];
 
   static const List<Map<String, dynamic>> _genderOptions = [
     {
@@ -171,17 +173,21 @@ class _StoreSettingsScreenState extends ConsumerState<StoreSettingsScreen> {
               const SizedBox(height: 16),
 
               // Business Type
-          DropdownButtonFormField<String>(
+              DropdownButtonFormField<String>(
                 initialValue: _businessType,
                 decoration: const InputDecoration(
                   labelText: 'Business Type *',
                   prefixIcon: Icon(Icons.category_outlined),
                 ),
-                items: _businessTypes
-                    .map((t) =>
-                        DropdownMenuItem(value: t, child: Text(t)))
+                items: {
+                  ..._businessTypes,
+                  if (_businessType.isNotEmpty) _businessType,
+                }
+                    .map((t) => DropdownMenuItem(value: t, child: Text(t)))
                     .toList(),
-                onChanged: (v) => setState(() => _businessType = v!),
+                onChanged: (v) {
+                  if (v != null) setState(() => _businessType = v);
+                },
               ),
               const SizedBox(height: 16),
 
@@ -276,7 +282,7 @@ class _StoreSettingsScreenState extends ConsumerState<StoreSettingsScreen> {
 
               // Currency
               DropdownButtonFormField<String>(
-                initialValue: _currency,
+                initialValue: _currencies.contains(_currency) ? _currency : 'PKR',
                 decoration: const InputDecoration(
                   labelText: 'Currency',
                   prefixIcon: Icon(Icons.attach_money_outlined),
@@ -285,7 +291,9 @@ class _StoreSettingsScreenState extends ConsumerState<StoreSettingsScreen> {
                     .map((c) =>
                         DropdownMenuItem(value: c, child: Text(c)))
                     .toList(),
-                onChanged: (v) => setState(() => _currency = v!),
+                onChanged: (v) {
+                  if (v != null) setState(() => _currency = v);
+                },
               ),
               const SizedBox(height: 16),
 

@@ -99,24 +99,34 @@ class SubscriptionNotifier extends StateNotifier<SubscriptionState> {
       );
     } on ApiException catch (e) {
       state = state.copyWith(isLoading: false, error: e.message);
+    } catch (e) {
+      state = state.copyWith(isLoading: false, error: e.toString());
     }
   }
 
   Future<String?> createCheckoutSession(String chargePeriod) async {
     final userId = _ref.read(authProvider).user?.id;
     if (userId == null || userId.isEmpty) {
+      state = state.copyWith(error: 'Please sign in before upgrading.');
       return null;
     }
     state = state.copyWith(isUpgrading: true, clearError: true);
     try {
       final data = await ApiClient.post(
         '/api/create-checkout',
-        data: {'chargePeriod': chargePeriod, 'userId': userId},
+        data: {
+          'chargePeriod': chargePeriod,
+          'userId': userId,
+          'uiMode': 'hosted',
+        },
       ) as Map<String, dynamic>;
       state = state.copyWith(isUpgrading: false);
       return data['checkoutUrl']?.toString();
     } on ApiException catch (e) {
       state = state.copyWith(isUpgrading: false, error: e.message);
+      return null;
+    } catch (e) {
+      state = state.copyWith(isUpgrading: false, error: e.toString());
       return null;
     }
   }
@@ -134,6 +144,10 @@ class SubscriptionNotifier extends StateNotifier<SubscriptionState> {
     } on ApiException catch (e) {
       state = state.copyWith(isUpgrading: false, error: e.message);
       return e.message;
+    } catch (e) {
+      final msg = e.toString();
+      state = state.copyWith(isUpgrading: false, error: msg);
+      return msg;
     }
   }
 }

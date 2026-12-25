@@ -2,6 +2,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/storage/offline_cache_service.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../../customers/providers/customers_provider.dart';
+import '../../dashboard/providers/dashboard_provider.dart';
+import '../../inventory/providers/inventory_provider.dart';
+import '../../sales/providers/sales_provider.dart';
 import '../models/pos_models.dart';
 
 class POSState {
@@ -319,7 +323,11 @@ class POSNotifier extends StateNotifier<POSState> {
     try {
       final res = await ApiClient.post(
         '/api/pos/ai/recommendations',
-        data: {'cart': state.cart.map((c) => c.toCheckoutJson()).toList()},
+        data: {
+          'cartItems': state.cart.map((c) => c.toCheckoutJson()).toList(),
+          if (state.selectedCustomer != null)
+            'customerId': state.selectedCustomer!.id,
+        },
       );
       if (res is Map<String, dynamic> && res['recommendations'] is List) {
         return (res['recommendations'] as List)
@@ -508,6 +516,10 @@ class POSNotifier extends StateNotifier<POSState> {
       clearCart();
       state = state.copyWith(isProcessing: false, lastReceipt: receipt);
       loadPOSData();
+      _ref.read(inventoryProvider.notifier).loadProducts();
+      _ref.read(salesProvider.notifier).loadSales();
+      _ref.read(dashboardProvider.notifier).loadStats();
+      _ref.read(customersProvider.notifier).loadCustomers();
       return receipt;
     } on ApiException catch (e) {
       // If network error (no status code), queue offline POS draft
@@ -560,7 +572,8 @@ class POSNotifier extends StateNotifier<POSState> {
       tax: state.taxAmount,
       taxRate: state.taxRate,
       totalAmount: state.grandTotal,
-      paymentMethod: 'Easypaisa (Queued Offline)',
+      paymentMethod:
+          '${payload['paymentMethod'] ?? 'Easypaisa'} (Queued Offline)',
       easypaisaMobile: state.easypaisaMobile,
       easypaisaTrxId: state.easypaisaTrxId,
       note: state.note,

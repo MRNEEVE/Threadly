@@ -208,6 +208,8 @@ class InventoryNotifier extends StateNotifier<InventoryState> {
       return null;
     } on ApiException catch (e) {
       return e.message;
+    } catch (e) {
+      return e.toString();
     }
   }
 
@@ -232,7 +234,7 @@ class InventoryNotifier extends StateNotifier<InventoryState> {
           'price': price,
           'costPrice': costPrice,
           'stock': stock,
-          if (image != null && image.isNotEmpty) 'image': image,
+          'image': image ?? '',
           'variants': variants.map((v) => v.toJson()).toList(),
         },
       );
@@ -240,6 +242,8 @@ class InventoryNotifier extends StateNotifier<InventoryState> {
       return null;
     } on ApiException catch (e) {
       return e.message;
+    } catch (e) {
+      return e.toString();
     }
   }
 
@@ -270,6 +274,8 @@ class InventoryNotifier extends StateNotifier<InventoryState> {
       return null;
     } on ApiException catch (e) {
       return e.message;
+    } catch (e) {
+      return e.toString();
     }
   }
 
@@ -283,6 +289,8 @@ class InventoryNotifier extends StateNotifier<InventoryState> {
       return null;
     } on ApiException catch (e) {
       return e.message;
+    } catch (e) {
+      return e.toString();
     }
   }
 }

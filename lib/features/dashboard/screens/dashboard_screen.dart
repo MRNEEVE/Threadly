@@ -307,7 +307,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   title: 'Predicted Sales',
                   value: ApparelConstants.formatCurrency(
                       state.stats.predictedSales),
-                  subtitle: '7-day AI forecast',
+                  subtitle: '${state.periodDays}-day AI forecast',
                   shortcutLabel: 'Insights ›',
                   onTap: () => ref
                       .read(activeModuleProvider.notifier)

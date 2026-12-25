@@ -71,10 +71,6 @@ class _LockScreenState extends ConsumerState<LockScreen> {
     );
     if (confirmed == true && mounted) {
       await ref.read(authProvider.notifier).logout();
-      if (mounted) {
-        Navigator.pushNamedAndRemoveUntil(
-            context, '/login', (route) => false);
-      }
     }
   }
 

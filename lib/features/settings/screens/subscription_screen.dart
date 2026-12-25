@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../auth/providers/auth_provider.dart';
 import '../providers/subscription_provider.dart';
 
 class SubscriptionScreen extends ConsumerStatefulWidget {
@@ -14,13 +15,32 @@ class SubscriptionScreen extends ConsumerStatefulWidget {
       _SubscriptionScreenState();
 }
 
-class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
+class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen>
+    with WidgetsBindingObserver {
+  bool _pendingExternalCheckout = false;
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(subscriptionProvider.notifier).loadSubscription();
     });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _pendingExternalCheckout) {
+      _pendingExternalCheckout = false;
+      ref.read(subscriptionProvider.notifier).loadSubscription();
+      ref.read(authProvider.notifier).refreshProfile();
+    }
   }
 
   Future<void> _upgrade(String chargePeriod) async {
@@ -32,7 +52,15 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
     if (url != null) {
       final uri = Uri.parse(url);
       if (await canLaunchUrl(uri)) {
+        _pendingExternalCheckout = true;
         await launchUrl(uri, mode: LaunchMode.externalApplication);
+      } else if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not open checkout browser window.'),
+            backgroundColor: AppColors.danger,
+          ),
+        );
       }
     } else {
       final error = ref.read(subscriptionProvider).error;
@@ -82,7 +110,19 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
     final isWide = size.width >= 600;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Subscription & Billing')),
+      appBar: AppBar(
+        title: const Text('Subscription & Billing'),
+        actions: [
+          IconButton(
+            tooltip: 'Refresh Status',
+            icon: const Icon(Icons.refresh_rounded),
+            onPressed: () async {
+              await ref.read(subscriptionProvider.notifier).loadSubscription();
+              await ref.read(authProvider.notifier).refreshProfile();
+            },
+          ),
+        ],
+      ),
       body: state.isLoading
           ? const Center(child: CircularProgressIndicator())
           : SingleChildScrollView(
@@ -251,16 +291,24 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
                                   padding: const EdgeInsets.symmetric(
                                       horizontal: 6, vertical: 1),
                                   decoration: BoxDecoration(
-                                    color: AppColors.success
+                                    color: (rec.status.toLowerCase() == 'failed'
+                                            ? AppColors.danger
+                                            : AppColors.success)
                                         .withValues(alpha: 0.1),
                                     borderRadius:
                                         BorderRadius.circular(6),
                                   ),
-                                  child: const Text('Paid',
+                                  child: Text(
+                                      rec.status.isNotEmpty
+                                          ? rec.status
+                                          : 'Paid',
                                       style: TextStyle(
                                           fontSize: 10,
                                           fontWeight: FontWeight.w700,
-                                          color: AppColors.success)),
+                                          color:
+                                              rec.status.toLowerCase() == 'failed'
+                                                  ? AppColors.danger
+                                                  : AppColors.success)),
                                 ),
                               ],
                             ),

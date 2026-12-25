@@ -73,8 +73,7 @@ class _Verify2FAScreenState extends ConsumerState<Verify2FAScreen> {
     setState(() => _isLoading = false);
 
     if (outcome.success) {
-      Navigator.pushNamedAndRemoveUntil(
-          context, '/home', (route) => false);
+      Navigator.popUntil(context, (route) => route.isFirst);
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(

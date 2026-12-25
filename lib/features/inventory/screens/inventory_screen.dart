@@ -374,9 +374,17 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                       onTap: () => _showProductDetail(filtered[i]),
                       onDelta: (delta) async {
                         final next = (filtered[i].stock + delta).clamp(0, 99999);
-                        await ref
+                        final err = await ref
                             .read(inventoryProvider.notifier)
                             .updateStock(filtered[i].id, next);
+                        if (err != null && context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(err),
+                              backgroundColor: AppColors.danger,
+                            ),
+                          );
+                        }
                       },
                     ),
                     childCount: filtered.length,
@@ -431,9 +439,20 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                                   size: 20),
                               visualDensity: VisualDensity.compact,
                               onPressed: p.stock > 0
-                                  ? () => ref
-                                      .read(inventoryProvider.notifier)
-                                      .updateStock(p.id, p.stock - 1)
+                                  ? () async {
+                                      final err = await ref
+                                          .read(inventoryProvider.notifier)
+                                          .updateStock(p.id, p.stock - 1);
+                                      if (err != null && context.mounted) {
+                                        ScaffoldMessenger.of(context)
+                                            .showSnackBar(
+                                          SnackBar(
+                                            content: Text(err),
+                                            backgroundColor: AppColors.danger,
+                                          ),
+                                        );
+                                      }
+                                    }
                                   : null,
                             ),
                             Container(
@@ -452,9 +471,19 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                               icon: const Icon(Icons.add_circle_outline,
                                   size: 20, color: AppColors.forestDark),
                               visualDensity: VisualDensity.compact,
-                              onPressed: () => ref
-                                  .read(inventoryProvider.notifier)
-                                  .updateStock(p.id, p.stock + 1),
+                              onPressed: () async {
+                                final err = await ref
+                                    .read(inventoryProvider.notifier)
+                                    .updateStock(p.id, p.stock + 1);
+                                if (err != null && context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(err),
+                                      backgroundColor: AppColors.danger,
+                                    ),
+                                  );
+                                }
+                              },
                             ),
                           ],
                         ),
